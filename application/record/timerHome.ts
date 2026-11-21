@@ -8,10 +8,10 @@ import { activeMs, openPause, pomodoroPhase, type PomodoroCfg, type Running } fr
  * 홈 타이머 화면 계산(T5, left30-visual.md 4.1·4.3c, timer-modes HOME·CONTROL·FORGOT).
  *
  *  평소:     다음 30분 기록 알림까지            진행 중:   TOEIC RC · 스톱워치
- *            12:41                                      1:23
+ *            12:41                                      01:23
  *            [시작]                                      [일시정지] [정지]
  *
- * 숫자 형식: 1시간 미만은 분:초(59:59, 0:05), 1시간부터는 시:분(1:00, 12:05). 화면 읽기는 늘 단위를 붙인다.
+ * 숫자 형식: 1시간 미만은 분:초(59:59, 00:05), 1시간부터는 시:분(01:00, 12:05), 앞자리도 늘 두 자리. 화면 읽기는 늘 단위를 붙인다.
  */
 
 export const KIND_LABEL: Record<TimerKind, string> = { stopwatch: '스톱워치', pomodoro: '뽀모도로', timer: '타이머' };
