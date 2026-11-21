@@ -37,11 +37,12 @@ export function pomodoroHint(c: Pick<PomodoroCfg, 'focus_min' | 'break_min'>): s
   return `${c.focus_min}분 집중 + ${c.break_min}분 휴식`;
 }
 
-// 초 → 큰 숫자 글자.
+// 초 → 큰 숫자 글자. 1시간 미만 분:초, 1시간부터 시:분. 앞자리도 늘 두 자리라 숫자 폭이 바뀌지 않는다(06:00, 01:23).
 export function clockText(totalSec: number): string {
   const s = Math.max(0, Math.floor(totalSec));
-  if (s < 3600) return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-  return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}`;
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  if (s < 3600) return `${p2(Math.floor(s / 60))}:${p2(s % 60)}`;
+  return `${p2(Math.floor(s / 3600))}:${p2(Math.floor((s % 3600) / 60))}`;
 }
 
 // 초 → 화면 읽기("1시간 23분", "12분 41초", "5초").
