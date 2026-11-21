@@ -484,10 +484,12 @@ Lane A: 1 → 2 → 4. Lane B: 3(1 뒤). 1 끝나고 A·B 병행, record/ 공유
   - **R16(사용자 "작은 표 하나", 2026-11-20):** 뽀모도로 세션의 집중·휴식 분과 바퀴 수는 v4 `pomodoro(entry_id, focus_min, break_min, rounds)` 표(STRICT, 값 범위 CHECK, 기록을 지우면 같이 지움). R7에 이 자리가 없었다(설정은 다음 시작부터 바뀌고 끝난 세션의 집중 분도 계산해야 함).
   - 남긴 것: 화면(시작 시트·큰 숫자·끝 시트·정지 취소 줄)은 T5, 고정 알림은 T8. 스케줄러의 맥락 문구가 읽는 옛 slot(`recent`)은 항목 기준 문구·[그대로 계속] 버튼과 함께 바꿔야 해서 기록 시트와 같이 T4로 미룸. 옛 집중 블록 코드는 T5에서 시작 화면을 바꿀 때 지운다.
   - 추가(CONTROL·PAUSE·RESUME): 일시정지/재개(session_id 조각), 뽀모도로 얼림·이어 세기, 정지 뒤 [예]일 때만 재예약, "다시 묻지 않기"로 기억한 답 적용, 계정 관리 설정 한 줄, 쉬는 이유 목록. T1에 pause 표 포함(R7, 옛 안은 `session_id` 칸)
-- [ ] **T8 (P1, human: ~1일 / CC: ~1시간)** — native — 진행 중 고정 알림(크로노미터, [일시정지]/[재개]·[정지] 버튼)
+- [x] **T8 (P1, human: ~1일 / CC: ~1시간)** — native — 진행 중 고정 알림(크로노미터, [일시정지]/[재개]·[정지] 버튼)
   - Surfaced by: NOTIF
   - Files: application/modules/ongoing-timer(새, Kotlin), record/timerLogic.ts
   - Verify: 실기기(앱 꺼진 상태에서 버튼, 뽀모도로 단계 전환)
+  - 완료(2026-11-21): `modules/ongoing-timer`(Kotlin, 의존성 없음)가 고정 알림 한 줄을 그리고, 숫자는 시스템 크로노미터(스톱워치 위로, 타이머·뽀모도로 단계 아래로)라 1초 갱신이 없다. 내용은 `record/ongoing.ts`(제목 "TOEIC · 뽀모도로", 줄 "집중 1/4바퀴", 일시정지면 "일시정지 중 · 12:34"). 버튼은 D12대로 [일시정지]/[재개] 하나, 누르면 리시버 → 헤드리스 JS(`notifications/ongoingTask.ts`)가 저장 → 알림 다시 그림 → 알림 재계산. 타이머를 바꾼 뒤·앱 열 때·끝 정리·뽀모도로 단계 전환 때 다시 그린다. 실기기(갤럭시 S23): 앱이 켜진 상태·뒤에 있는 상태·프로세스를 죽인 상태 모두 버튼이 저장되고 앱을 열면 같은 상태, 정지하면 알림이 사라짐, 상태 표시줄 아이콘은 흰 고양이 실루엣. 고친 것: 모듈 Kotlin 소스가 `.gitignore`의 `android/`에 걸려 커밋되지 않던 것, 같은 JS에서 DB 연결을 둘 열어 버튼 직후 앱을 열면 "database is locked"로 부팅이 실패하던 것(JS 실행마다 연결 하나 + busy_timeout), 개발 빌드에서 JS가 다시 시작되면 공유된 네이티브 연결이 닫히던 것(useNewConnection).
+  - 남긴 것: 앱이 꺼져 있는 동안 뽀모도로 단계가 바뀌면 알림 숫자가 0을 지나 음수로 내려간다(단계 신호 알림이 따로 울리고, 앱을 열면 맞춰짐). 고칠 때는 단계 끝에 맞춘 네이티브 알람으로 알림만 다시 그린다. 안드로이드 14부터 사용자가 알림을 밀어 지울 수 있다(타이머는 계속).
 - [x] **T4 (P1, human: ~2일 / CC: ~2시간)** — UI — 시간표 구간 타임라인, 계획 대비 실제 분 단위, 묶어 채우기 창 기준
   - Surfaced by: CEO TIMELINE·GAP
   - Files: record/timetable.ts, components/timetable/Timetable.tsx, record/planVsActual.ts, record/batchLogic.ts
