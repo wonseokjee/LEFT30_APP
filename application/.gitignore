@@ -36,6 +36,7 @@ yarn-error.*
 # Android/iOS native folders (let EAS handle prebuild). 앱 바로 아래만: modules/*/android(로컬 네이티브 모듈 소스)는 커밋한다.
 /android/
 /ios/
+modules/*/android/build/
 # typescript
 *.tsbuildinfo
 
