@@ -1,7 +1,7 @@
 import { openNodeDb } from '@/test/nodeDb';
 import { migrate } from '@/db/migrate';
 import { MIGRATIONS } from '@/db/schema';
-import { ongoingContent } from './ongoing';
+import { ongoingContent, ongoingWithSteps } from './ongoing';
 import { pauseTimer, readRunning, startTimer } from './timerLogic';
 
 const MIN = 60_000;
@@ -55,5 +55,36 @@ describe('(T8) 진행 중 고정 알림 내용', () => {
       countDown: true,
       paused: false,
     });
+  });
+});
+
+describe('(T8) 단계 전환을 미리 넘김', () => {
+  it('뽀모도로: 집중 끝·휴식 끝마다 그때의 내용, 마지막 휴식 끝에는 알림을 내림', async () => {
+    const db = await setup();
+    await startTimer(db, {
+      kind: 'pomodoro',
+      itemId: 'focus',
+      now: T0,
+      tz: 'Asia/Seoul',
+      pomodoro: { focus_min: 25, break_min: 5, rounds: 2 },
+    });
+    const o = ongoingWithSteps((await readRunning(db))!, 'TOEIC', T0 + 10 * MIN);
+    expect(o.steps.map((s) => [(s.at - T0) / MIN, s.content?.text ?? null, s.content ? (s.content.chronoBase! - T0) / MIN : null])).toEqual([
+      [25, '휴식 1/2바퀴', 30],
+      [30, '집중 2/2바퀴', 55],
+      [55, '휴식 2/2바퀴', 60],
+      [60, null, null],
+    ]);
+  });
+
+  it('타이머: 정한 끝에 숫자 없이 "끝", 스톱워치와 일시정지는 전환 없음', async () => {
+    const db = await setup();
+    await startTimer(db, { kind: 'timer', itemId: 'focus', now: T0, tz: 'Asia/Seoul', minutes: 60 });
+    const o = ongoingWithSteps((await readRunning(db))!, '집중', T0 + MIN);
+    expect(o.steps).toEqual([
+      { at: T0 + 60 * MIN, content: { title: '집중 · 타이머', text: '끝', chronoBase: null, countDown: false, paused: false, ended: true } },
+    ]);
+    await pauseTimer(db, T0 + 2 * MIN);
+    expect(ongoingWithSteps((await readRunning(db))!, '집중', T0 + 3 * MIN).steps).toEqual([]);
   });
 });

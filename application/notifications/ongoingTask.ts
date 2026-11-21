@@ -1,7 +1,7 @@
 import type { Db } from '@/db/types';
 import { deviceTz } from '@/lib/localTime';
 import { getItem } from '@/record/items';
-import { ongoingContent } from '@/record/ongoing';
+import { ongoingWithSteps } from '@/record/ongoing';
 import { pauseTimer, readRunning, resumeTimer } from '@/record/timerLogic';
 import { createScheduler } from '@/scheduler/scheduler';
 import { expoNotifier } from '@/scheduler/expoNotifier';
@@ -22,7 +22,7 @@ export async function syncOngoing(db: Db, now = Date.now()): Promise<void> {
     const r = await readRunning(db);
     if (!r) return hideOngoing();
     const name = (await getItem(db, r.entry.item_id))?.name ?? '집중';
-    showOngoing(ongoingContent(r, name, now));
+    showOngoing(ongoingWithSteps(r, name, now));
   } catch (e) {
     console.warn('ongoing sync failed', e);
   }

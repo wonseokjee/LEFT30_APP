@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import org.json.JSONObject
 
 /*
  * 고정 알림 한 줄. 숫자는 시스템 크로노미터(setUsesChronometer, 남은 시간은 setChronometerCountDown)가 그려
@@ -26,7 +27,16 @@ object OngoingNotification {
     val chronoBase: Long?,
     val countDown: Boolean,
     val paused: Boolean,
+    val ended: Boolean,
   ) {
+    fun toJson(): JSONObject = JSONObject()
+      .put("title", title)
+      .put("text", text)
+      .put("chronoBase", chronoBase ?: JSONObject.NULL)
+      .put("countDown", countDown)
+      .put("paused", paused)
+      .put("ended", ended)
+
     companion object {
       fun from(o: Map<String, Any?>) = Content(
         title = o["title"] as? String ?: "",
@@ -34,6 +44,16 @@ object OngoingNotification {
         chronoBase = (o["chronoBase"] as? Number)?.toLong(),
         countDown = o["countDown"] as? Boolean ?: false,
         paused = o["paused"] as? Boolean ?: false,
+        ended = o["ended"] as? Boolean ?: false,
+      )
+
+      fun fromJson(o: JSONObject) = Content(
+        title = o.optString("title"),
+        text = o.optString("text"),
+        chronoBase = if (o.isNull("chronoBase")) null else o.getLong("chronoBase"),
+        countDown = o.optBoolean("countDown"),
+        paused = o.optBoolean("paused"),
+        ended = o.optBoolean("ended"),
       )
     }
   }
@@ -75,7 +95,7 @@ object OngoingNotification {
       .setSilent(true)
       .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-      .addAction(0, if (c.paused) "재개" else "일시정지", button)
+    if (!c.ended) b.addAction(0, if (c.paused) "재개" else "일시정지", button)
     if (c.text.isNotEmpty()) b.setContentText(c.text)
     if (open != null) b.setContentIntent(open)
     if (c.chronoBase != null) {
@@ -92,6 +112,7 @@ object OngoingNotification {
   }
 
   fun hide(context: Context) {
+    OngoingSteps.clear(context)
     NotificationManagerCompat.from(context).cancel(ID)
   }
 }
