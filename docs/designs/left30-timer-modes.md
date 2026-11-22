@@ -1297,22 +1297,130 @@ Sequential implementation, no parallelization opportunity. T9는 T1(plan_v3·ite
 - Parallelization: 1 lane, 0 parallel / 1 sequential
 - Lake Score: 4/7 (Completeness를 매긴 답 7개 중 10/10 안을 고른 것: D2·D6·D7·D8. D3 B 8/10, D5 A 9/10, D9 C 조사)
 
+## CEO 리뷰 3: 30분 알림 답과 타이머 카테고리 나누기 (/plan-ceo-review, 2026-11-22)
+
+사용자: "30분알람과 타이머는 성격이 달라서 타이머에서는 집중.운동.기타 이렇게 해도 되는데 30분 알람은 옛6칸처럼 좀 자세하게 적어놔야 유저가 최대한 간단하게 입력 가능할 것같은데". CEO 리뷰 2의 D3·D4·D4b·D7(알림 답 = 집중·운동·기타)을 다시 연다. 모드: HOLD SCOPE(사용자 선택). 시안: `~/.gstack/projects/wonseokjee-LEFT30_APP/designs/answer-categories-20261122/compare.html`, `sets.html`.
+
+### 0A. 전제
+- 30분 알림 답은 지난 30분을 떠올려 한 번 누르는 일이다. 칸 이름이 떠올린 말과 같아야 망설임 없이 누른다. 타이머 시작은 앞으로 할 일을 정하는 일이라 넓은 묶음(집중) + 세부 항목으로 충분하다. 두 화면은 성격이 다르다.
+- 실제 코드(2026-11-22): CEO 리뷰 2의 3칸 알림 답은 구현되지 않았다. 기록 시트·알림 [그대로 계속]·놓친 시간 채우기·동기화 사본(slot)은 지금도 옛 6칸이고, entry에 넣을 때만 업무·자기개발을 집중(`focus`)으로 합치고 휴식·관계·수면을 숨긴 항목으로 넣는다(`application/db/types.ts` `CATEGORY_ITEM`). 그래서 업무와 자기개발의 구분이 entry에서 사라져 있다.
+- 시간 사용 조사(미국 ATUS, 일본 사회생활기본조사)는 깨어 있는 시간을 일·공부·식사·이동·여가·만남 등으로 나눈다. 옛 6칸에는 식사·이동이 없었고, 수면은 밤에 방해금지라 알림이 없어 거의 쓰이지 않는다.
+- 모르는 것: 실제 칸별 사용 비율. 테스터 2주 뒤 기타 비율로 다시 본다(CEO 리뷰 2 TODO 그대로).
+
+### 결정
+| ID | 질문 | 답 | 내용 |
+|---|---|---|---|
+| D1 (ANSWER-CAT) | 알림 답 칸 | 사용자 지시(권장 "옛 6칸 그대로"를 고치고 더함) | **타이머(스톱워치·뽀모도로·타이머)는 집중·기타** 두 개에 세부 항목을 사용자가 정한다. **30분 알림 답은 6칸 + 기타**, 6칸의 범주는 다시 짠다 |
+| D2 (ANSWER-SET) | 6칸을 무엇으로 | 권장 P1 | **일 · 공부 · 운동 · 식사 · 이동 · 쉼 + 기타**. 수면(밤은 방해금지, 낮잠은 쉼)과 관계(뜻이 흐림, 만남은 기타 또는 쉼)를 빼고 식사·이동을 넣는다. 옛 업무 → 일, 자기개발 → 공부, 휴식 → 쉼 |
+| D3 (ROLLUP) | 일·공부와 타이머 집중 | 권장 R-A | **집중이 묶음**이고 일·공부·사용자 세부 항목이 그 아래. 타이머 세부 항목 칩에 일·공부도 나온다. 홈 막대·목표의 합계는 집중으로 모이고, 시간표는 고른 이름(일·공부·TOEIC) 그대로. 기타도 묶음이라 타이머 기타의 세부 항목이 그 아래 |
+| D4 (OLD-MAP) | 옛 기록 | 사용자 "이전 기록 버린다" → 범위 확인 X-A → **OV1로 바뀜** | ~~옛 칸 기록은 화면에서만 숨긴다~~. 외부 검토(Claude) 뒤 OV1: **F2 대응표로 새 칸에 옮긴다.** 폰의 옛 표(slot)와 서버 기록은 지우지 않는다 |
+| D5 (SYNC) | 새 칸의 서버 백업 | 권장 S-A | **테스터 빌드 전에 W2**(서버가 새 칸·항목·구간을 받음). 그때까지 새 칸 기록은 T6 규칙대로 큐에 남는다. 옛 이름으로 바꿔 보내는 임시 방편은 쓰지 않는다 |
+| F1 (HIDE-COVER) | 숨긴 옛 기록과 빈 칸 판단 | 권장 A → **OV1로 필요 없어짐** | 옛 기록을 옮기므로 숨김이 없다. 보이는 것 = 답한 것 |
+| F2 (OLD-BUTTON) | 업데이트 전에 예약된 옛 버튼 | 권장 A | 옛 [그대로 계속 · X] 답(알림 종류 `continue_<옛 카테고리>`마다 버튼 하나)은 가까운 새 칸으로 저장한다(업무→일, 자기개발→공부, 휴식→쉼, 운동→운동, 관계→기타, 수면→쉼). `notifications/continueTask.ts:33`의 "모르는 카테고리면 그냥 돌아감"을 이 표로 바꾼다. 앱을 열면 알림을 전부 새 버튼으로 다시 건다 |
+| OV1 (OLD-MAP 다시 열기) | 옛 기록: 숨김 대 옮김 | 권장 B | **slot 원본에서 F2 표 하나로 entry를 다시 만들어 새 칸으로 옮긴다**(업무·자기개발 구분이 일·공부로 되살아남). D4 숨김·F1 판정 규칙·첫날 합계 줄어듦이 모두 없어진다. 관계→기타, 수면→쉼처럼 뜻이 조금 바뀌는 것은 받아들인다 |
+| OV2 (TIMER-EXERCISE) + 확인 | 타이머로 잰 운동·식사 | 권장 A, 칩은 T1 | 타이머 버튼은 [집중 \| 기타] 그대로. **칩: [집중] = 일·공부 + 내 집중 항목, [기타] = 운동·식사·이동·쉼 + 내 기타 항목, 각각 최근 쓴 순 6개까지**(R7 최근 칩과 같은 규칙), 지난번 칩 미리 골라짐. 운동·식사·이동·쉼을 고르면 그 맨 위 항목에 저장해 알림 답과 같은 합계로 모인다. 기타 아래에 운동·식사·이동·쉼과 같은 이름 항목은 만들지 못하게 한다(같은 이름 고름) |
+| OV3 (CONTINUE) | 타이머 항목 뒤 [그대로 계속] | 권장 A | **직전 기록의 항목을 그대로 잇는다**("그대로 계속 · TOEIC"). 버튼 종류가 7칸 고정이 아니게 되므로 알림 버튼 등록 방식을 바꾼다(eng) |
+| OV4 (NAME-CLASH) | 기본 항목 일·공부와 같은 이름 사용자 항목 | 권장 A | 집중 아래 같은 이름(`item_name` 유일 인덱스, `db/schema.ts:120`)은 **하나로 합친다**(사용자 항목의 기록·목표를 기본 항목으로). 기본 항목 일·공부(그리고 운동·식사·이동·쉼·기타)는 이름 바꾸기·숨기기를 막는다(T9 항목 관리) |
+| OV5 (MEASURE) | 입력이 쉬워졌는지 재기 | 권장 A | **`ping_answered`에 고른 칸·항목을 더한다**(지금은 `{slot_start, source}`뿐, `scheduler/pingEvents.ts:49`). 2주 뒤 기타 비율·칸별 사용·알림이 뜨고 답까지 걸린 시간(`ping_displayed`와 짝)으로 이 7칸을 다시 본다 |
+
+CEO 리뷰 2에서 바뀌는 것: D3(알림 답에서 휴식·관계·수면 뺌) → D1·D2로 대체. D4(기타)는 유지(7번째 칸). D4b(공부·업무·자기개발 → 집중)는 **타이머와 합계에만** 남고 알림 답은 일·공부로 나눈다. D7(집중 뒤 항목 칩)은 알림 답에서 빠진다(일·공부가 칸이므로). D2(시작 시트 카테고리)는 D1의 집중·기타로 바뀐다(운동은 타이머에서 빠짐, 운동 시간은 알림 답의 운동 칸 또는 타이머 기타 + 세부 항목). D5·D6·D8은 그대로.
+
+### 결과 (고를 수 있는 것)
+| 화면 | 고르는 것 |
+|---|---|
+| 30분 알림 답, 기록 시트, 놓친 시간 채우기 | **일 · 공부 · 운동 · 식사 · 이동 · 쉼 · 기타** (7칸, 두 줄 4+3 안팎, 배치는 디자인 리뷰) |
+| 알림 [그대로 계속 · X] | 직전 기록의 항목(7칸 또는 TOEIC 같은 세부 항목, OV3) |
+| 타이머 시작 시트 | **[집중 \| 기타]** + 방식 세 칸 + 칩(집중: 일·공부 + 내 집중 항목, 기타: 운동·식사·이동·쉼 + 내 기타 항목, 각각 최근 6개, OV2) |
+| 할 일 목표 줄(T9), 홈 "오늘 지금까지" | 세부 항목·항목 없는 집중 등 목표 줄. 일·공부·타이머 집중은 집중 합계로 모인다 |
+
+```
+항목 표(eng 리뷰 2 R7, 부모·자식)       시간표에 보이는 이름     합계(홈·목표)
+  집중 ─┬─ 일      ← 알림 답 칸            일                   집중(또는 목표를 둔 줄)
+        ├─ 공부    ← 알림 답 칸            공부                 집중
+        └─ TOEIC … ← 타이머 세부 항목      TOEIC                집중 또는 TOEIC
+  운동 · 식사 · 이동 · 쉼  ← 알림 답 칸   그 이름               그 이름
+  기타 ─┬─ (알림 답 칸)                    기타                 기타
+        └─ 독서 …  ← 타이머 기타 세부 항목  독서                 기타
+  타이머 [기타] 칩의 운동·식사·이동·쉼 → 그 맨 위 항목에 저장(OV2)
+  옛 기록 → F2 표로 새 칸에 옮김(OV1): 업무→일, 자기개발→공부, 휴식→쉼, 운동→운동, 관계→기타, 수면→쉼
+```
+
+### Sections 1~11 (이 결정 범위만)
+- **S1 아키텍처**: 옛 6칸 목록(`CATEGORIES`)을 쓰는 곳 9곳(기록 시트, 놓친 시간 채우기, 알림 버튼 등록과 작업, 맥락 문구, 계획 목표, 할 일 블록, 동기화 사본)을 새 답 목록 한 곳으로 모은다(T7을 이 일로 바꿈, eng R2). 새 항목 id를 새로 만들지 옛 id(`rest` 등)를 다시 쓸지, slot 사본을 W2에서 어떻게 끝낼지, "옛 기록" 판정 기준(이전 시각·출처)은 저장 구조라 **eng 리뷰 소유**. OV1로 "옛 기록 판정"은 필요 없어졌다(옮김). 되돌리기: DB 이전은 앞으로만 간다(옛 버전 재설치로 못 돌아감), 기존 이전 틀(버전별 트랜잭션·오류 화면) 그대로.
+- **S2 오류와 복구**: 옛 알림 버튼 → F2. 저장 실패는 기존 D31(2초 알림). 새 오류 경로 없음.
+- **S3 보안**: 새 입력 경로 없음. 서버 검증은 W2. No issues found.
+- **S4 경계 사례**: 숨긴 옛 기록이 빈 칸으로 보이는 문제(F1) → OV1로 옮기게 되어 없어짐. 기본 항목과 같은 이름의 사용자 항목 → OV4.
+- **S5 코드 품질**: 목록 한 곳(위 S1).
+- **S6 테스트**: 새 답 목록 내용(7칸 정확히), 일·공부·타이머 집중이 집중 합계로 모임, 기타 저장과 S1 응답 집계, 옛 slot 기록이 F2 표로 옮겨짐(업무→일, 자기개발→공부 구분 포함, OV1), 옛 카테고리 [그대로 계속] 답이 새 칸으로 저장됨(`continueTask` 경로, F2), 타이머 [기타]에서 운동 칩 → 운동 합계(OV2), 타이머 항목 뒤 [그대로 계속 · 항목](OV3), 같은 이름 항목 합침과 기본 항목 이름 바꾸기 막힘(OV4), `ping_answered`에 칸·항목(OV5), 알림 다시 걸기 뒤 새 버튼.
+- **S7 성능**: No issues found.
+- **S8 관측**: ~~지금도 카테고리를 남김~~(틀림, 외부 검토 Claude 지적: `ping_answered` props는 `{slot_start, source}`뿐) → OV5로 칸·항목을 더한다.
+- **S9 배포**: D5대로 서버(W2) → 앱. 서버는 업데이트 전 앱을 위해 옛 6칸도 계속 받는다. 앱은 지금 서버에서 내려받지 않는다(복원 `GET /sync`는 서버에만 있고 앱이 부르지 않음, 코드 확인) → 옛 앱이 새 칸을 내려받는 문제(Codex 4)는 지금은 없다. W2에서 앱 복원을 만들 때 새 칸·항목·구간을 그대로 되살리는 계약을 함께 정한다(Codex 3).
+- **S10 장기**: 카테고리 사용자 정의는 범위 밖(CEO 리뷰 2 NOT in scope 그대로).
+- **S11 디자인**: 7칸 배치(4+3의 빈 자리), 새 칸 색(D14 연기 중), 시작 시트의 [집중|기타]와 방식 세 칸이 두 줄이 되는 것 → `/plan-design-review` 소유.
+
+### eng 리뷰로 넘기는 것 (외부 검토에서)
+- slot 사본의 끝: 기록 시트·맥락 문구(`scheduler/scheduler.ts:130`)·놓친 시간 채우기가 아직 slot을 읽는다. 새 답을 slot에 새 키로도 쓸지(그러면 `Category`·라벨·`serverKnown`·서버 CATEGORIES를 늘림), 이번에 읽기를 entry로 옮기고 slot 쓰기를 끝낼지. 후자면 W2 전까지 큐에 쌓인 slot 항목이 영원히 올라가지 않으므로 D5(큐에 남김)의 뜻이 달라진다(Claude 5).
+- 할 일 계획 블록(`record/todoLogic.ts:272`)이 고르는 목록(7칸인지, 집중·기타인지)과 목표 줄이 집중과 일에 함께 있을 때 두 번 세지 않는 규칙(Claude 8, T9와 함께).
+- [그대로 계속 · 항목] 버튼 등록 방식(OV3): 항목마다 알림 종류를 만들지, 알림 데이터에 항목 id를 실을지.
+- W2 앱 복원 계약(Codex 3).
+
+### 남는 위험
+- 식사·이동이 낮 시간 30분 알림에서 실제로 자주 쓰일지는 근거가 약하다(조사는 하루 전체 기준, Claude 10). OV5 측정으로 2주 뒤 본다.
+- 카테고리 결정이 6일 사이 세 번 바뀌었다(11-16 공부 추가, 11-17 3칸, 11-22 7칸). 다음 변경은 OV5 데이터로 정한다(Claude 9, Codex 5).
+
+### NOT in scope
+- 옛 기록 실제 삭제(폰·서버). OV1로 옮기고, slot·서버 원본은 지우지 않는다. 삭제는 따로 묻는다.
+- 카테고리 사용자 정의.
+- 홈 디자인·고양이(다른 세션의 visual 작업).
+
+### TODO
+- (CEO 리뷰 2에서) 테스터 2주 뒤 기타 비율 확인 → OV5로 칸별 사용·답까지 걸린 시간과 함께 본다.
+- 화면 세부(7칸 배치, 새 칸 색, 시작 시트의 [집중|기타] 줄): `/plan-design-review`. `left30-visual.md` 4.3c 시작 시트 문단을 이 결정에 맞춰 고친다.
+
+### Outside Voice (2026-11-22)
+- Codex(gpt-6-astra, plan-review): 완료, 지적 5개(High 4, Medium 1). 코드 읽기가 Codex 실행 정책에 막혀 계획 글만 보고 검토했다. 1 운동 두 줄 → OV2. 2 [그대로 계속] 타이머 뒤 → OV3. 3 복원 계약 → W2로 넘김(eng). 4 옛 앱 내려받기 → 사실 정정(앱이 복원을 부르지 않음). 5 측정 → OV5.
+- Claude 에이전트(Plan, 같은 하네스): 완료, 지적 10개(Critical 1, High 4, Medium 4, Low 1). 1·2 숨김 대신 옮김 → OV1. 3 이름 충돌 → OV4. 4 S8·"옛 버튼 6개" 사실 정정(코드 확인, 문서 고침), `continueTask:33` → F2에 명시. 5 slot 순서 → eng. 6 → OV2. 7 → OV3. 8 → eng/T9. 9 → OV5. 10 → 남는 위험.
+- 겹친 지적: 운동 두 줄(Codex 1·Claude 6), [그대로 계속](Codex 2·Claude 7), 측정(Codex 5·Claude 9). Claude만: 숨김 복잡도·이름 충돌·사실 오류 둘. Codex만: 복원·옛 앱 내려받기.
+
+### 결정 장부 (CEO 3)
+| ID와 소유 | 근거 | 지금 값 | 상태 | 승인과 범위 |
+|---|---|---|---|---|
+| D1 ANSWER-CAT (CEO) | 사용자 메시지, 시안 compare.html | 타이머 집중·기타, 알림 6+기타 | approved | D1 답(사용자 지시) |
+| D2 ANSWER-SET (CEO) | sets.html, ATUS·일본 조사 | 일·공부·운동·식사·이동·쉼 + 기타 | approved | D2 답 P1 |
+| D3 ROLLUP (CEO) | `item` 부모·자식(eng 2 R7) | 집중 묶음 | approved | D3 답 R-A |
+| D4 OLD-MAP (CEO) | slot 원본 | 숨김 → OV1로 옮김 | reopened → OV1 | D4 답 X-A, OV1 답 B로 대체 |
+| D5 SYNC (CEO→W2) | `sync/serverKnown.ts`, T6 | 테스터 전 W2 | approved | D5 답 S-A |
+| F1 HIDE-COVER (CEO) | `batchLogic.ts`, `entries.ts` | 필요 없음 | superseded | F1 답 A, OV1로 대상 없어짐 |
+| F2 OLD-BUTTON (CEO) | `continueTask.ts:33` | 대응표로 저장 | approved | F2 답 A |
+| OV1 (CEO) | Claude 1·2 | F2 표로 옮김 | approved | OV1 답 B |
+| OV2 (CEO) | Codex 1, Claude 6, timer-chips.html | [집중\|기타] + T1 칩 | approved | OV2 답 "a" + 확인 T1 |
+| OV3 (CEO, 등록 방식은 eng) | Codex 2, Claude 7 | 직전 항목 그대로 | approved | OV3 답 A |
+| OV4 (CEO) | `db/schema.ts:120` | 같은 이름 합침, 기본 항목 잠금 | approved | OV4 답 A |
+| OV5 (CEO) | `pingEvents.ts:49` | 칸·항목 추가 | approved | OV5 답 A |
+
+Approval readiness: PASS — D1·D2·D3·D5·F2·OV1·OV2(확인 T1)·OV3·OV4·OV5는 각 답 그대로, D4는 OV1 답으로 대체, F1은 OV1로 대상이 없어짐. 승인 없이 들어간 변경 없음(eng 소유 4건은 결정하지 않고 넘김).
+
+### Implementation Tasks (CEO 3, 세부는 eng 리뷰 뒤)
+- [ ] **T7' (P1)** — 답 목록 한 곳: 7칸 목록과 기본 항목(일·공부·식사·이동·쉼 추가, 기타 묶음). 기존 T7(공부 추가)을 대신함. 같은 이름 합침(OV4).
+- [ ] **T15 (P1)** — 기록 시트·놓친 시간 채우기·알림 버튼·맥락 문구를 7칸으로, [그대로 계속 · 항목](OV3), 옛 버튼 대응(F2).
+- [ ] **T16 (P1)** — 옛 slot 기록을 F2 표로 entry에 옮기는 DB 이전(OV1).
+- [ ] **T17 (P1)** — 타이머 시작 시트 [집중|기타] + 칩 규칙(OV2).
+- [ ] **T18 (P2)** — `ping_answered`에 칸·항목(OV5).
+- 순서: eng 리뷰(위 넘긴 것 4건) → T7' → T16 → T15·T17 → T18. 테스터 빌드 전에 W2(D5).
+
 ## GSTACK REVIEW REPORT
 
 | Review | Trigger | Why | Runs | Status | Findings |
 |--------|---------|-----|------|--------|----------|
-| CEO Review | `/plan-ceo-review` | Scope & strategy | 2 | CLEAR | 2회(11-17 카테고리): mode: SCOPE_REDUCTION, 0 critical gaps |
-| Outside Review | codex (plan-review, eng 3) | Independent 2nd opinion | 2 | completed | eng 3: 지적 5개(High 3, Medium 2) → R12·R13·R14 적용, R15 조사, 지적 4 사실 정정. 디자인 리뷰 2 단계는 unavailable(끝 표시 없음) |
-| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 3 | ISSUES OPEN | 3회(11-18 T9): 4 issues, 0 critical gaps. R8~R14 accepted, R15 조사 1개 남음. 1회 5 issues, 2회 R7 |
-| Design Review | `/plan-design-review` | UI/UX gaps | 2 | ISSUES OPEN | 2회(11-18): score: 2/10 → 7/10, 15 decisions(글꼴만 남음) |
+| CEO Review | `/plan-ceo-review` | Scope & strategy | 3 | CLEAR | 3회(11-22 알림 답 카테고리): mode: HOLD_SCOPE, 0 critical gaps. D1~D5·F1·F2·OV1~OV5 결정, eng 소유 4건 넘김 |
+| Outside Review | codex (plan-review, CEO 3) + Claude 에이전트(같은 하네스) | Independent 2nd opinion | 3 | completed | CEO 3: Codex 5 findings; 5 resolved(OV2·OV3·OV5, W2로 넘김 1, 사실 정정 1). Claude(native) 10 findings; 10 resolved(OV1·OV2·OV3·OV4·OV5, 사실 정정 2, eng 2, 위험 기록 1). 이전: eng 3 codex 5개 처리 |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 3 | ISSUES OPEN | 3회(11-18 T9): 4 issues, 0 critical gaps. R15 조사 1개 남음. CEO 3에서 넘긴 4건(slot 끝·할 일 블록 목록·[그대로 계속] 등록 방식·W2 복원 계약)은 아직 eng 리뷰 전 |
+| Design Review | `/plan-design-review` | UI/UX gaps | 2 | ISSUES OPEN | 2회(11-18): score: 3/10 → 7/10, 21 decisions. CEO 3의 7칸 배치·새 칸 색·시작 시트 [집중\|기타]는 디자인 리뷰 몫 |
 | DX Review | `/plan-devex-review` | Developer experience gaps | 0 | — | — |
 
-- **OUTSIDE COVERAGE:** codex, plan-review(eng 3), completed, 지적 5개 모두 처리(4개 질문 + 1개 사실 정정). codex, design phase(디자인 리뷰 2), unavailable. CEO 단계는 외부 검토 실행 안 함.
-- **CROSS-MODEL:** eng 3에서 Claude 리뷰가 찾은 것(순서 칸, 지우기, 이름 바꾸기, 아침 제안)과 Codex가 찾은 것(자정, 24시간 모든 경로, how 값, 칩 범위)은 겹치지 않았다. Codex의 how 값 지적은 Claude가 코드(`application/db/types.ts:38`)로 확인했다.
-- **VERDICT:** CEO CLEARED. Eng는 결정을 모두 내렸고 남은 것은 R15 조사(구현 변경 없음, TODO.md)뿐이라 T1 → T9 구현을 시작할 수 있다. eng review required(상태가 issues_open이라 대시보드 기준 CLEAR는 아님).
+- **OUTSIDE COVERAGE:** codex(gpt-6-astra), plan-review(CEO 3), completed, 지적 5개 모두 처리. 단 코드 읽기가 Codex 실행 정책에 막혀 계획 글만 보고 검토함. Claude 에이전트(Plan, 같은 하네스)는 외부 coverage가 아닌 native 검토로 기록, 지적 10개 모두 처리. 이전 단계: eng 3 codex completed, 디자인 리뷰 2 codex unavailable.
+- **CROSS-MODEL:** Codex와 Claude가 겹쳐 짚은 것은 운동 두 줄 집계, 타이머 뒤 [그대로 계속], 측정 부재 셋. Claude만 숨김 방식의 복잡도·이름 충돌·문서의 사실 오류 둘(코드로 확인)을, Codex만 복원 계약·옛 앱 내려받기(코드 확인 결과 지금은 해당 없음)를 짚었다.
+- **VERDICT:** CEO CLEARED — 알림 답 7칸·타이머 집중/기타 범위 확정. 구현 전 eng review required(넘긴 4건과 T7'·T16 이전 설계), 화면은 /plan-design-review.
 
 **UNRESOLVED DECISIONS:**
-- R15 목표 추가 시트 칩 범위(조사, 테스터 2주 뒤, TODO.md)
-- (이전 리뷰에서 문서에 남긴 것) 1분 미만 기록 처리(소유: /plan-design-review)
-- (이전 리뷰에서 문서에 남긴 것) 글꼴·강조색 최종값(방 스타일 받은 뒤)
-- (이전 리뷰에서 문서에 남긴 것) **숙제(사용자):** 타이머·뽀모도로가 끝난 뒤 30분 알림을 자동으로 다시 켤지, [아니오] 뒤 언제 다시 켜질지. 그때까지 RESUME 임시안으로 개발
+- + 4 unresolved from prior reviews
