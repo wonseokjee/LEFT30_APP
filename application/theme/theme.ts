@@ -36,7 +36,6 @@ export type Theme = {
   cell: string;
   line: string;
   overlay: string;
-  tabBar: string;
 };
 
 export const LIGHT: Theme = {
@@ -54,7 +53,6 @@ export const LIGHT: Theme = {
   cell: '#EBDCCB',
   line: '#D8C5B2',
   overlay: 'rgba(40,28,20,0.35)',
-  tabBar: '#F3E2D0',
 };
 
 export const DARK: Theme = {
@@ -72,8 +70,16 @@ export const DARK: Theme = {
   cell: '#45403C',
   line: '#57504A',
   overlay: 'rgba(0,0,0,0.5)',
-  tabBar: '#2E2B29',
 };
+
+// 하단 탭과 안드로이드 버튼 바 색(2026-11-22 사용자 "버튼바 탭색은 테마 상관없이 이색깔로").
+// 낮/밤 모두 같은 값. 버튼 바 색은 app.config.ts androidNavigationBar에도 같은 값을 둔다.
+export const TAB = {
+  bg: '#4E4842',
+  line: '#8A705E',
+  on: '#F3E2D0',
+  off: 'rgba(243,226,208,0.55)',
+} as const;
 
 // 앱 안 선택(D15: 폰 설정 + 앱 안 선택). 값은 setting 'theme_mode'에 저장하고 부팅 때 읽는다.
 export const THEME_KEY = 'theme_mode';

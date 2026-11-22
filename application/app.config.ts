@@ -18,6 +18,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   icon: './assets/images/icon.png',
   scheme: IS_RELEASE ? 'left30' : 'myapp',
   userInterfaceStyle: 'automatic',
+  // 안드로이드 3버튼 바를 하단 탭과 같은 색으로 칠해 한 덩어리로 보이게 한다(theme.ts TAB.bg, 테마와 무관하게 고정).
+  // 제스처 폰은 막대 뒤 띠가 같은 색이 된다. edge-to-edge는 켜지 않는다(화면 전체 위·아래 여백 손질이 따로 필요).
+  androidNavigationBar: { backgroundColor: '#4E4842', barStyle: 'light-content' },
   newArchEnabled: true,
   ios: {
     supportsTablet: true,
