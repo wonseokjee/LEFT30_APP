@@ -1408,19 +1408,698 @@ Approval readiness: PASS — D1·D2·D3·D5·F2·OV1·OV2(확인 T1)·OV3·OV4·
 - [ ] **T18 (P2)** — `ping_answered`에 칸·항목(OV5).
 - 순서: eng 리뷰(위 넘긴 것 4건) → T7' → T16 → T15·T17 → T18. 테스터 빌드 전에 W2(D5).
 
+## Eng Review 4: 알림 답 7칸과 타이머 집중·기타 구현 구조 (/plan-eng-review, 2026-11-22)
+
+대상(고정): 이 문서 "CEO 리뷰 3" 절. eng로 넘긴 4건과 T7'·T15·T16·T17·T18. 구현 코드는 쓰지 않는다. 기준선: jest 215개 통과, `npx tsc --noEmit` 통과(2026-11-22, 커밋 74d804e).
+
+### Scope Challenge
+- 이미 있는 것:
+  - 기록 쓰기 입구 하나 `saveEntry`(`application/record/entries.ts:29`), 빈 부분 계산 `emptyParts`, 겹침 판단 `coveredSlots`. 그대로 쓴다.
+  - 항목 표 부모·자식과 최근 칩 쿼리 `recentItems`(`application/record/items.ts:17`), 같은 이름 고르기 `findOrCreateItem`(`:39`).
+  - 합계는 이미 `root_id = COALESCE(parent_id, id)`로 모인다(`application/record/timeline.ts:193`). 일·공부를 집중의 자식으로 두면 D3 집중 묶음이 코드 없이 된다.
+  - 알림 버튼은 보여 줄 때 저장된 종류를 읽는다(`ExpoNotificationBuilder.kt` `store.getNotificationCategory(categoryIdentifier)`, 정적 읽기).
+- 최소 변경: 새 파일 없이 고치는 파일 약 24개[estimated], 새 DB 버전 하나(v5). 카테고리 사용자 정의·서버는 넣지 않는다.
+- Scope record: feature answers: 없음(기능 삭감 제안 없음); structure: **B Smaller arrangement** (eng 4 D1 답 "B) Smaller arrangement (recommended)", 2026-11-22); accepted scope: 새 파일 0개. 7칸·기본 항목은 `db/types.ts`, 답 읽기·그대로 계속 후보·쓰기는 `record/entries.ts`, 항목 규칙은 `record/items.ts`. CEO 리뷰 3의 기능 목록 그대로; pending remedies: R17, R18, R19, R20, R21, R22, R23.
+- 결과: scope accepted as-is.
+
+REALITY: premise-table pass 위 "이미 있는 것"과 발견 1~6 모두 file:line 확인, unverified=0 application/record/entries.ts:29
+REALITY: already-done pass origin/main에 2026-11-01 뒤 application 변경 없음, 7칸·study·meal·move 코드 없음 application/db/types.ts:18
+REALITY: surface-check pass 새 CLI·HTTP 없음, setNotificationCategoryAsync는 이미 쓰는 함수 application/scheduler/expoNotifier.ts:18
+REALITY: binding-decisions pass CEO 3 D1~D5·F2·OV1~OV5, eng 2 R7, eng 3 R8~R14를 따르고 D5(SYNC)·디자인 D5(항목 없는 집중)는 R17·R20에서 다시 물음 docs/designs/left30-timer-modes.md:1310
+REALITY: numbers finding 고치는 파일 24개·entries.ts 220줄은 [estimated], 테스트 215개는 [measured: npx jest] application/record/entries.ts:126
+REALITY: deferred-asks pass 연결된 이슈 없음, 넘겨받은 4건은 R17·R18·R19·R21 docs/designs/left30-timer-modes.md:1361
+REALITY: pr-count pass .gstack/ship-policy.json 없음, 한 묶음 application/db/schema.ts:10
+REALITY: transaction-semantics pass v5 이전은 버전마다 한 트랜잭션, 실패하면 그 버전만 롤백 application/db/migrate.ts:31
+REALITY: prior-art pass 의존성 추가 없음, expo-notifications 0.31.4 그대로 application/package.json:1
+REALITY: contract-assumptions pass 서버 EventItem.props는 임의 객체(IsObject)라 OV5 칸 추가를 지금 받음 server/src/sync/sync.dto.ts:149
+
+### Findings (Scope Challenge)
+1. [CRITICAL] (confidence: 9/10) `application/db/schema.ts:181` `for (const it of SYSTEM_ITEMS)`, `:208` `item_id: CATEGORY_ITEM[s.category]` (Claude) — 이미 배포한 v3가 지금 코드의 목록을 읽는다. T7'로 목록을 바꾸면 새 설치와 v2에서 올라오는 폰에서 v3·v5가 같은 항목을 두 번 넣거나 없는 항목을 가리켜 부팅이 실패한다. 처리: v3 전용 목록 둘(`V3_ITEMS`, `V3_CATEGORY_ITEM`)을 schema.ts에 얼려 둔다. 승인된 이전 규칙("이미 배포한 버전은 고치지 않고 새 버전을 추가한다", schema.ts 머리말)을 지키는 구현이라 질문 없음.
+2. [CRITICAL] (confidence: 9/10) `application/db/records.ts:155` `DELETE FROM item WHERE parent_id IS NOT NULL` (Claude) — 일·공부가 집중의 자식이 되면 계정 전환·탈퇴 때 지워지고 그 뒤 알림 답이 외래 키로 실패한다. 처리: 기본 항목 id가 아닌 것만 지운다. OV4(기본 항목 잠금)의 구현이라 질문 없음.
+3. [CRITICAL] (confidence: 9/10) `application/record/entries.ts:33` `await writeSlot(tx, slot);` (Claude) — slot은 옛 category 하나만 담아 새 칸과 [그대로 계속 · TOEIC](OV3)을 담지 못한다. → R17
+4. [INFORMATIONAL] (confidence: 9/10) `application/record/planVsActual.ts:25` `const ITEM_ORDER: string[] = ['focus', 'exercise', 'other', 'rest', 'relationship', 'sleep'];` (Claude) — 목록에 없는 맨 위 항목(식사·이동)의 시간은 홈에서 조용히 빠진다. 처리: 순서를 `SYSTEM_ITEMS`에서 뽑는다. D3 합계의 구현이라 질문 없음.
+5. [INFORMATIONAL] (confidence: 8/10) OV1 "slot 원본에서 F2 표 하나로 entry를 다시 만들어" (Claude) — 지우고 다시 넣으면 타이머와 겹쳐 잘린 조각을 다시 계산해야 한다. 처리: `UPDATE entry SET item_id`로 같은 결과를 낸다(id·조각·메모 보존). 집중(`focus`) 답만 그 조각을 덮는 slot의 category로 나누고, 나머지는 항목 id만 바꾼다. 승인된 결과가 같아 질문 없음.
+6. [CRITICAL] (confidence: 9/10) `application/scheduler/expoNotifier.ts:17` `for (const c of CATEGORIES) {` (Claude) — 버튼 종류를 앱 시작 때 여섯 개 고정으로 등록한다. 항목 이름이 붙는 OV3 버튼은 이 방식으로 만들 수 없다. → R19
+
+## Decision ledger (eng 4)
+
+### R17: slot 사본의 끝
+Finding: 3, CRITICAL, 9/10, application/record/entries.ts:33, reviewer: Claude
+Plan baseline: T2 임시 두 곳 쓰기(사용자 "가", 2026-11-19: 읽는 곳이 모두 옮겨지면 writeSlot을 지움). CEO 3 D5 S-A: 테스터 전 W2, 그때까지 새 칸 기록은 큐에 남음
+Runtime evidence: slot을 읽는 곳 10군데(RecordSheet:360, scheduler:130, batchLogic:73·105, blockLogic:60·112, todoLogic:233·241, morningPlan:42, continueAction:17), 쓰는 곳 entries.ts의 saveEntry·undoEntry. serverKnown은 옛 6칸만 보냄
+Comparison grid:
+| 선택 | 현재 | A 이번에 끝냄 | B 두 곳 쓰기 유지 |
+|---|---|---|---|
+| R17 slot 쓰기 | 답마다 slot + entry + 큐 | entry만. slot 표·쌓인 큐는 그대로 두고 더 쓰지 않음 | slot에 새 id로 계속 씀(세부 항목은 맨 위 칸으로) |
+| 읽는 곳 | slot 10군데 | entry로 모두 옮김 | slot 그대로 |
+| W2 전 서버 | 옛 칸만 올라감 | 답은 올라가지 않고 폰 entry에 남음, 이벤트는 그대로 올라감 | 새 칸은 큐에 쌓임 |
+| W2 때 | 큐 전송 | entry 표 전체를 한 번 큐에 올림 | 큐 전송 + 나중에 slot 걷어내기 |
+| R18~R23 | pending | pending | pending |
+Question D2:
+D2 — 옛 30분 칸 표(slot)에 쓰는 일을 이번에 끝낼까요?
+Project/branch/task: refactor/architecture, CEO 3에서 넘긴 첫 번째 항목(R17).
+ELI10: 지금은 답할 때마다 새 표(entry)와 옛 표(slot) 두 곳에 씁니다(`application/record/entries.ts:33`). 옛 표는 카테고리 하나만 담아서 TOEIC 같은 세부 항목을 담지 못합니다. 이번에 옛 표 쓰기를 끝내면 답은 새 표에만 남고, 서버가 새 표를 받게 되는 W2 때 폰에 있는 것을 한 번에 올립니다.
+Stakes if we pick wrong: 두 곳 쓰기를 남기면 [그대로 계속 · TOEIC] 뒤에 옛 표에는 일인지 공부인지 모르는 값이 들어가 두 표가 어긋나고, W2에서 걷어낼 코드가 늘어납니다.
+Recommendation: A because 옛 표를 읽는 10군데를 한 번에 옮기면 답의 주인이 한 표가 되고, 11월 19일에 정한 [읽는 곳을 다 옮기면 지운다]의 마지막 단계입니다.
+Completeness: A=9/10, B=5/10
+Pros / cons: 각 선택지에 적었습니다.
+Net: 한 표로 깔끔하게(A) 대 W2 전 새 답의 서버 백업을 큐로 준비(B).
+<gstack-qid:plan-eng-review-slot-end>
+Header: slot 끝
+Options:
+A) 이번에 끝냄 (recommended)
+답은 entry만 쓰고 읽는 10군데를 entry로 옮김. slot 표와 이미 쌓인 큐는 지우지 않음. W2 때 entry 전체를 한 번 올림(CEO D5의 '큐에 남김'이 '폰 entry에 남김'으로 바뀜). (사람: ~1일 / CC: ~50분, 위험 중간, 유지 쉬움)
+✅ 세부 항목까지 정확히 남고 두 표가 어긋날 일이 없어집니다.
+✅ W2에서 옛 표와 새 표를 함께 맞추는 일이 없어집니다.
+❌ W2 전에 폰을 잃으면 그 사이 답이 서버에 없습니다(지금은 개발자 폰뿐).
+B) 두 곳 쓰기 유지
+slot에 새 칸 이름으로 계속 쓰고 큐에 쌓음. 세부 항목은 맨 위 칸(집중)으로 씀. 읽기는 slot 그대로. (사람: ~5시간 / CC: ~30분, 위험 중간, W2에 걷어낼 일 남음)
+✅ 지금 고칠 파일이 줄어들고 기존 읽기 코드를 그대로 씁니다.
+✅ 새 칸 답이 큐에 쌓여 W2 때 기존 방식으로 올라갑니다.
+❌ [그대로 계속 · TOEIC]을 읽어 올 수 없어 OV3을 지키려면 어차피 entry도 읽어야 합니다.
+
+State: approved
+Actual answer: A) 이번에 끝냄 (recommended) (eng 4 D2, 2026-11-22)
+Accepted scope: 답은 entry에만 쓴다. slot을 읽는 10군데(RecordSheet, scheduler, batchLogic 2, blockLogic 2, todoLogic 2, morningPlan, continueAction)를 entry로 옮긴다. writeSlot·deleteSlot·saveSlots와 slot 큐 넣기를 지운다. slot 표와 이미 쌓인 큐 항목은 지우지 않는다(옛 큐는 지금처럼 올라감). 이벤트·계획·블록 동기화는 그대로. W2 때 entry 표 전체를 한 번 큐에 올린다. CEO 3 D5의 '새 칸 기록은 T6 규칙대로 큐에 남는다'를 '폰의 entry에 남았다가 W2 때 올린다'로 바꾼다(테스터 전 W2는 그대로). 아침 제안의 '어제 실제'는 entry에서 읽어 옛 6칸 목표로 되돌려 쓴다(일·항목 없는 집중·세부 항목 → 업무, 공부 → 자기개발, 쉼 → 휴식, 운동 → 운동, 식사·이동·기타는 뺌). T9(R11)가 이 부분을 바꾼다.
+History: none
+
+### R18: 할 일 블록이 고르는 목록
+Finding: CEO 3에서 넘긴 2번(앞부분), CRITICAL, 8/10, application/record/todoLogic.ts:272 `return CATEGORIES.map((c) => {`, components/todo/BlockEditSheet.tsx:155, reviewer: Claude
+Plan baseline: R7: block은 T9에서 item_id로 다시 만들고 옛 제목은 같은 이름 항목으로 잇는다. CEO 3은 목록을 정하지 않음
+Runtime evidence: 지금 블록은 옛 6칸 category + 제목(최대 100자). 블록을 체크하면 fillSlots가 그 칸으로 기록을 쓴다(blockLogic.ts:55)
+Comparison grid:
+| 선택 | 현재 | A 알림 답과 같은 7칸 | B 타이머처럼 집중·기타 |
+|---|---|---|---|
+| R18 목록 | 옛 6칸 | 일·공부·운동·식사·이동·쉼·기타 | [집중\|기타] + 최근 칩 6개 |
+| 제목 | 글자 | R7 그대로(같은 이름 항목) | R7 그대로 |
+| R17 | approved A | approved A | approved A |
+| R19~R23 | pending | pending | pending |
+Question D3:
+D3 — 할 일 블록(오늘 계획)을 만들 때 무엇을 고르게 할까요?
+Project/branch/task: refactor/architecture, CEO 3에서 넘긴 두 번째 항목(R18).
+ELI10: 할 일 탭의 블록은 [09:00–10:00 업무]처럼 시간을 미리 잡는 칸입니다. 지금은 옛 6칸에서 고릅니다(`application/components/todo/BlockEditSheet.tsx:155`). 블록을 체크하면 그 칸으로 기록이 저장되므로, 알림에 답하는 7칸과 같게 할지 타이머의 [집중 | 기타]와 같게 할지 정합니다. 언제 바꿀지는 다음 질문입니다.
+Stakes if we pick wrong: 점심이나 이동을 계획해 두고 체크하면 기타로 저장돼, 같은 점심이 알림 답의 식사와 따로 집계됩니다.
+Recommendation: A because 블록은 하루 시간표를 미리 짜는 것이라 알림 답과 같은 낱말을 쓰면 계획과 실제가 같은 이름으로 만납니다.
+Note: options differ in kind, not coverage — no completeness score.
+Pros / cons: 각 선택지에 적었습니다.
+Net: 계획과 실제가 같은 낱말(A) 대 타이머와 같은 고르기(B).
+<gstack-qid:plan-eng-review-todo-block-list>
+Header: 할 일 목록
+Options:
+A) 알림 답과 같은 7칸 (recommended)
+일·공부·운동·식사·이동·쉼·기타. 제목은 지금처럼 선택(R7 규칙 그대로). (사람: ~3시간 / CC: ~15분, 위험 낮음, 목록 한 곳이라 유지 쉬움)
+✅ 점심 계획을 체크하면 식사로 저장돼 알림 답과 한 줄로 모입니다.
+✅ 7칸 목록 하나를 그대로 가져다 써서 새로 맞출 것이 없습니다.
+❌ 칸이 7개라 블록 추가 시트가 지금보다 한 칸 길어집니다.
+B) 타이머처럼 집중·기타
+[집중 | 기타]를 고르고 최근 칩 6개에서 세부 항목. (사람: ~5시간 / CC: ~25분, 위험 낮음, 칩 규칙을 함께 씀)
+✅ 타이머 시작 시트와 같은 고르기라 TOEIC 블록을 바로 만들 수 있습니다.
+✅ 첫 화면 칸이 두 개라 시트가 짧게 보입니다.
+❌ 식사·이동 블록을 만들려면 기타를 누르고 칩을 한 번 더 눌러야 합니다.
+
+State: approved
+Actual answer: A) 알림 답과 같은 7칸 (recommended) (eng 4 D3, 2026-11-22)
+Accepted scope: 할 일 블록이 고르는 목록은 알림 답과 같은 7칸(일·공부·운동·식사·이동·쉼·기타) 한 목록. 제목은 R7 규칙 그대로. 바꾸는 시기는 R23.
+History: none
+
+### R23: 할 일 블록을 7칸으로 바꾸는 시기
+Finding: CEO 3에서 넘긴 2번(시기), INFORMATIONAL, 8/10, application/db/schema.ts:113 `block을 item_id로 바꾸는 일은 할 일 화면 작업(T9)에서 한다`, reviewer: Claude
+Plan baseline: T1 범위 결정(사용자 "1", 2026-11-18): block 다시 만들기는 T9에서. R18 A(7칸)
+Runtime evidence: block은 서버와 동기화되고 서버는 옛 6칸만 받는다(sync.dto.ts:104). 블록 category를 쓰는 화면: BlockEditSheet, TodoScreen, 블록 끝 시트, 시간표 계획 상자, 끝 알림 문구
+Comparison grid:
+| 선택 | 현재 | A T9에서 | B 이번에 앞당김 |
+|---|---|---|---|
+| R23 시기 | 정하지 않음 | T9(바로 다음 작업, 테스터 빌드 전). 그때까지 블록은 옛 6칸, 체크·끝 답은 F2 표로 새 칸에 저장 | 이번 v5에서 block.item_id로 다시 만듦 |
+| 블록 서버 동기화 | 옛 6칸 전송 | T9까지 그대로 | 새 칸 블록은 큐에 남음(W2까지) |
+| R17 | approved A | approved A | approved A |
+| R18 | approved 7칸 | approved 7칸 | approved 7칸 |
+| R19~R22 | pending | pending | pending |
+Question D4:
+D4 — 할 일 블록을 7칸으로 바꾸는 일은 언제 할까요?
+Project/branch/task: refactor/architecture, R18(7칸)을 적용할 시기(R23).
+ELI10: 블록 표에는 옛 카테고리 이름이 저장돼 있고, 새 항목으로 바꾸는 일은 11월 18일에 할 일 화면 작업(T9)에서 하기로 했습니다(`application/db/schema.ts:113`). 이번에 앞당길지, 그대로 T9에서 할지 정합니다. T9에서 하면 그 사이 블록 화면만 옛 이름(업무·자기개발)으로 보이고, 체크하면 일·공부로 저장됩니다.
+Stakes if we pick wrong: 앞당기면 이번 변경이 커져 한 번에 확인할 것이 늘고, 미룬 채 테스터를 모집하면 한 앱에 두 가지 이름이 섞여 보입니다.
+Recommendation: A because T9가 같은 할 일 화면과 목표 줄을 함께 고치므로 두 번 손대지 않고, 테스터 빌드 전에 끝낸다는 조건으로 섞여 보이는 기간은 개발자 폰에만 있습니다.
+Note: options differ in kind, not coverage — no completeness score.
+Pros / cons: 각 선택지에 적었습니다.
+Net: 이번 변경을 작게(A) 대 섞여 보이는 기간 없이(B).
+<gstack-qid:plan-eng-review-todo-block-timing>
+Header: 블록 시기
+Options:
+A) T9에서, 테스터 전 (recommended)
+이번에는 블록 표를 건드리지 않고 체크·끝 답만 대응표로 새 칸에 저장. T9를 바로 다음 작업으로 두고 테스터 빌드 전에 끝냄. (사람: ~1시간 / CC: ~5분, 위험 낮음)
+✅ 할 일 화면과 목표 줄을 한 번에 고쳐 두 번 손대지 않습니다.
+✅ 이번 변경이 알림 답과 타이머에만 머물러 확인하기 쉽습니다.
+❌ T9가 끝날 때까지 블록 화면에는 업무·자기개발이 남아 있습니다.
+B) 이번에 앞당김
+v5에서 block을 item_id로 다시 만들고 블록 화면 다섯 곳을 7칸으로. 새 칸 블록은 W2까지 큐에 남음. (사람: ~1일 / CC: ~45분, 위험 중간)
+✅ 앱 전체에서 옛 이름이 한 번에 사라집니다.
+✅ 블록 이름과 시간표 실제 기록 이름이 바로 같아집니다.
+❌ 이번에 확인할 화면이 다섯 곳 늘고 T9에서 같은 화면을 다시 고칩니다.
+
+State: approved
+Actual answer: A) T9에서, 테스터 전 (recommended) (eng 4 D4, 2026-11-22)
+Accepted scope: 이번에는 block 표와 블록 화면을 건드리지 않는다. 블록 체크·끝 답이 쓰는 기록만 F2 대응표로 새 칸에 저장한다. 7칸으로 바꾸는 일(R18)은 T9에서 block.item_id와 함께 하고, T9를 이번 묶음 바로 다음 작업으로 두며 테스터 빌드 전에 끝낸다.
+History: none
+
+### R20: 목표 줄이 집중과 그 자식에 함께 있을 때 세는 규칙
+Finding: CEO 3에서 넘긴 2번(뒷부분), CRITICAL, 8/10, docs/designs/left30-visual.md 4.3d D5 "세부 항목 없이 한 집중(알림 [집중], 항목을 비운 타이머)만 여기에 잡힌다", reviewer: Claude
+Plan baseline: 디자인 리뷰 2 D5(항목 없는 집중 줄은 세부 항목 없는 집중만). CEO 3 D3 "홈 막대·목표의 합계는 집중으로 모인다". 다시 여는 까닭: 알림 답에 [집중] 칸이 없어져 D5의 전제가 바뀜
+Runtime evidence: 목표 줄 코드는 아직 없음(T9 전). 홈은 지금 root_id로 합침(planVsActual.ts:42)
+Comparison grid:
+| 선택 | 현재(D5) | A 가까운 줄 하나 | B D5 그대로 | C 묶음 전체 |
+|---|---|---|---|---|
+| R20 집중 줄이 세는 것 | 항목 없는 집중만 | 자기 목표 줄이 없는 집중 전부(항목 없는 것 포함) | 항목 없는 집중만 | 집중 아래 전부 |
+| 두 번 세기 | 없음 | 없음 | 없음 | 있음 |
+| 목표 없는 일·TOEIC | 줄 없음 | 집중 줄(집중 목표가 있으면) | 줄 없음 | 집중 줄 |
+| 줄 이름 | 항목 없는 집중 | 집중 | 항목 없는 집중 | 집중 |
+| R17·R18·R23 | approved | approved | approved | approved |
+| R19·R21·R22 | pending | pending | pending | pending |
+Question D5:
+D5 — 목표를 집중과 공부에 둘 다 두었을 때 공부 시간은 어디에 셀까요? (Edge의 goal-count.html A·B·C)
+Project/branch/task: refactor/architecture, CEO 3에서 넘긴 두 번째 항목의 뒷부분(R20, 구현은 T9).
+ELI10: 일·공부·TOEIC은 모두 집중 묶음 안에 있습니다. 11월 18일에는 집중 목표 줄이 [세부 항목 없이 한 집중]만 세기로 했는데(`docs/designs/left30-visual.md` 4.3d D5), 그때는 알림 답에 [집중] 칸이 있었습니다. 지금은 그 칸이 일·공부로 바뀌어, 옛 규칙대로면 집중 목표 4시간을 세워도 일한 시간이 잡히지 않습니다.
+Stakes if we pick wrong: 집중 목표가 하루 종일 0에 머물거나, 같은 공부 2시간이 두 줄에 나와 하루를 더 한 것처럼 보입니다.
+Recommendation: A because 기록마다 세는 줄이 정확히 하나라 두 번 세지도 빠지지도 않고, 규칙을 [가까운 목표 줄 하나]라는 한 문장으로 설명할 수 있습니다.
+Completeness: A=9/10, B=5/10, C=6/10
+Pros / cons: 각 선택지에 적었습니다.
+Net: 정확히 한 번(A) 대 옛 규칙 유지(B) 대 묶음 합계(C).
+<gstack-qid:plan-eng-review-goal-count>
+Header: 목표 세기
+Options:
+A) 가까운 줄 하나 (recommended)
+자기 목표 줄이 있으면 그 줄, 없으면 집중 줄. 줄 이름은 [집중]. 24시간 검사도 줄 합 그대로. (사람: ~2시간 / CC: ~10분, 위험 낮음)
+✅ 집중 4시간만 세운 사람도 일·공부·TOEIC이 모두 그 줄에 잡힙니다.
+✅ 한 시간을 두 줄에 세지 않아 목표 합과 실제 합이 맞습니다.
+❌ 공부 목표를 나중에 더하면 집중 줄 숫자가 공부만큼 줄어듭니다.
+B) 지금 규칙 그대로
+집중 줄은 항목 없는 집중만(D5). 일·TOEIC은 자기 목표가 없으면 어느 줄에도 없음. (사람: ~1시간 / CC: ~5분, 위험 중간)
+✅ 11월 18일에 정한 화면과 규칙을 바꾸지 않습니다.
+✅ 줄마다 세는 것이 이름 그대로라 계산이 가장 단순합니다.
+❌ 알림에 일로 답해도 집중 목표가 0에 머물러 목표가 쓸모없어집니다.
+C) 묶음 전체
+집중 줄은 일·공부·세부 항목을 모두 더함. 공부 줄과 겹쳐 보임. (사람: ~3시간 / CC: ~15분, 위험 중간)
+✅ 오늘 집중을 모두 몇 시간 했는지 한 줄로 바로 보입니다.
+✅ 공부 목표를 더하거나 빼도 집중 줄 숫자가 그대로입니다.
+❌ 공부 2시간이 두 줄에 나오고 24시간 검사도 겹친 목표를 빼 줘야 합니다.
+
+State: approved
+Actual answer: A) 가까운 줄 하나 (recommended) (eng 4 D5, 2026-11-22)
+Accepted scope: 기록은 자기 항목의 목표 줄이 있으면 그 줄에, 없으면 묶음(집중) 목표 줄이 있을 때 그 줄에 센다. 줄 이름은 [집중](디자인 D5의 '항목 없는 집중'을 대신함). 24시간 검사는 줄 합 그대로(R13). actualByItem(R12)에 이 규칙을 넣는다. 구현은 T9. left30-visual.md 4.3d D5·D10·D16 문장을 디자인 리뷰에서 고친다. (외부 검토 10 명확히) 집중 줄 = 따로 목표 줄이 없는 나머지 집중. 집중 4h·공부 2h면 오늘 목표 합은 6h. 기타는 목표를 두지 않는다(디자인 4.3d 그대로).
+History: none
+
+### R19: [그대로 계속 · 항목] 버튼 등록 방식
+Finding: 6, CRITICAL, 9/10, application/scheduler/expoNotifier.ts:17 `for (const c of CATEGORIES) {`, reviewer: Claude
+Plan baseline: OV3: 직전 기록의 항목을 잇고 이름을 붙인다. 등록 방식은 eng로 넘김. F2: 업데이트 전 옛 버튼은 대응표로 저장
+Runtime evidence: 버튼은 다음 알림 하나에만 붙는다(plan.ts:208 `pings[0].textKind = contextKind(...)`). 안드로이드는 알림을 보여 줄 때 저장된 종류를 읽어 버튼을 만든다(ExpoNotificationBuilder.kt addActionsToBuilder, 정적 읽기). 실기기 확인은 아직
+Comparison grid:
+| 선택 | 현재 | A 종류 하나를 다시 등록 | B 항목마다 종류 | C 이름 없는 버튼 |
+|---|---|---|---|---|
+| R19 등록 | 옛 카테고리 6개 고정 | `continue` 하나, 예약 직전에 제목을 바꿔 등록 | `continue_<항목 id>`를 필요할 때 등록 | `continue` 하나, 제목 '그대로 계속' 고정 |
+| 알림 데이터 | continue: 옛 카테고리 | item: 항목 id | item: 항목 id | item: 항목 id |
+| 이름 바꾼 항목 | - | 다음 재계산에 새 제목 | 그 종류를 다시 등록해야 함 | 해당 없음 |
+| OV3 이름 표시 | - | 지킴 | 지킴 | 버튼에 이름 없음(본문에 적음) |
+| R17·R18·R20·R23 | approved | approved | approved | approved |
+| R21·R22 | pending | pending | pending | pending |
+Question D7:
+D7 — 알림의 [그대로 계속 · TOEIC] 버튼을 어떻게 등록할까요? (D6을 예로 다시, Edge의 continue-button.html)
+Project/branch/task: refactor/architecture, CEO 3에서 넘긴 세 번째 항목(R19).
+ELI10: 14:00~15:00에 TOEIC 타이머를 했다고 하겠습니다. 앱은 먼저 폰에 버튼 묶음을 등록하고(묶음 이름 continue → 글자 [그대로 계속 · TOEIC]), 15:30 알림에는 묶음 이름과 저장할 항목 id만 넣어 예약합니다. 15:30에 폰이 묶음 이름으로 글자를 찾아 버튼을 붙이고, 누르면 앱이 항목 id로 저장합니다. 지금은 옛 6칸 묶음을 앱이 켜질 때 여섯 개 등록합니다(`application/scheduler/expoNotifier.ts:17`). 이 묶음을 하나만 두고 덮어쓸지, 항목마다 둘지, 글자에서 이름을 뺄지 정합니다.
+Stakes if we pick wrong: 버튼에 엉뚱한 이름이 보이거나, 쓴 항목 수만큼 등록이 쌓여 이름을 바꿀 때마다 고쳐야 합니다.
+Recommendation: A because 버튼이 붙는 알림은 늘 다음 것 하나라 묶음도 하나면 되고, 사용자가 보는 화면은 B와 똑같습니다.
+Note: options differ in kind, not coverage — no completeness score.
+Pros / cons: 각 선택지에 적었습니다.
+Net: 하나를 덮어씀(A) 대 항목마다 쌓음(B) 대 이름 빼기(C).
+<gstack-qid:plan-eng-review-continue-button>
+Header: 계속 버튼
+Options:
+A) 묶음 하나 덮어쓰기 (recommended)
+묶음 continue 하나. 옛 알림 취소 → 글자를 '그대로 계속 · 공부'로 등록 → 예약 순서. 저장은 알림 안의 항목 id로만. (사람: ~3시간 / CC: ~15분, 위험 낮음, 실기기 확인 필요)
+✅ 등록이 늘 하나라 쌓이거나 지울 것이 없고 이름을 바꾸면 다음 계산 때 따라갑니다.
+✅ 옛 알림을 먼저 취소하므로 중간에 실패해도 틀린 이름이 붙지 않습니다.
+❌ 예약이 실패하면 다음 계산 전까지 그 알림이 빠집니다(지금 코드도 같습니다).
+B) 항목마다 묶음
+continue_TOEIC, continue_공부처럼 쓴 항목마다 하나. 이름을 바꾸면 다시 등록하고 오래된 것은 지움. (사람: ~5시간 / CC: ~25분, 위험 중간, 정리 코드 유지)
+✅ 묶음과 항목이 하나씩 맞아 다른 알림의 글자와 섞이지 않습니다.
+✅ 지금 방식(카테고리마다 하나)과 모양이 같습니다.
+❌ 항목 30개를 쓰면 30개가 쌓이고 이름 바꾸기·숨기기마다 정리해야 합니다.
+C) 이름 없는 버튼
+묶음 하나, 글자는 늘 '그대로 계속'. 무엇을 잇는지는 본문 '직전: TOEIC'에 적음(OV3의 버튼 이름 표시를 바꿈). (사람: ~2시간 / CC: ~10분, 위험 낮음)
+✅ 한 번 등록하면 바뀌지 않아 가장 단순합니다.
+✅ 이름이 길어도 버튼이 잘리지 않습니다.
+❌ 알림을 접어 두면 본문이 잘려 무엇을 잇는지 모르고 누를 수 있습니다.
+
+State: approved
+Actual answer: A) 묶음 하나 덮어쓰기 (recommended) (eng 4 D7, 2026-11-22)
+Accepted scope: 알림 버튼 묶음은 `continue` 하나. 재계산에서 옛 알림 취소 → 묶음 글자를 '그대로 계속 · <항목 이름>'으로 등록 → 예약 순서를 지킨다. 알림 데이터는 항목 id(`item`)이고 저장은 이 id로만 한다. scheduled_slot.text_kind에 항목 id와 이름을 넣어 이름을 바꾸면 다음 재계산에서 다시 건다. 앱 시작 때 여섯 개 고정 등록(ensurePingChannel)은 지운다. 옛 알림의 `continue: <옛 카테고리>` 데이터는 F2 대응표로 받는다. 실기기 확인: 앱이 꺼진 상태에서 버튼 저장, 이름이 맞는지.
+History: D6(같은 내용, 예시 없음)에 사용자 "좀 더 구체적으로 설명 좀." → 예시 화면 continue-button.html과 등록 순서를 넣어 D7로 다시 물음
+
+### R21: W2 앱 복원 계약을 지금 어디까지 정할까
+Finding: CEO 3에서 넘긴 4번, INFORMATIONAL, 8/10, server/src/sync/sync.service.ts:21(RestorePage는 slots·plans·blocks만), reviewer: Codex(CEO 3 지적 3)
+Plan baseline: CEO 3 D5 S-A(테스터 전 W2), R17 A(W2 때 entry 전체를 한 번 올림). 복원 계약은 정하지 않음
+Runtime evidence: 서버는 GET /sync 복원이 있으나 앱은 부르지 않음. 서버에 item·entry·pause·pomodoro·goal 표 없음. 앱의 기본 항목 id는 고정 글자, 사용자 항목은 uuid v7. 항목 이름은 묶음 안에서 유일(schema.ts:120)
+Comparison grid:
+| 선택 | 현재 | A 요구만 적음 | B 지금 설계 |
+|---|---|---|---|
+| R21 계약 | 없음 | W2 eng 리뷰가 답할 요구 5줄을 이 문서에 적음 | W2 서버 표·API·복원을 이번에 설계 |
+| 이번 구현 | 서버 없음 | 서버 없음 | 서버 없음(설계만) |
+| R17·R18·R19·R20·R23 | approved | approved | approved |
+| R22 | pending | pending | pending |
+Question D8:
+D8 — 서버로 올리고 되살리는 약속(W2)을 지금 어디까지 정할까요?
+Project/branch/task: refactor/architecture, CEO 3에서 넘긴 네 번째 항목(R21).
+ELI10: 새 폰에서 로그인하면 기록을 되살리는 일은 테스터 전 W2에서 만듭니다. 지금 서버의 되살리기 응답은 옛 표만 담습니다(`server/src/sync/sync.service.ts:21`). 이번 앱 변경이 나중 되살리기를 막지 않게, 꼭 지켜야 할 요구를 적어 둘지 전부 설계해 둘지 정합니다.
+Stakes if we pick wrong: 아무것도 안 적으면 두 폰에서 같은 이름 TOEIC을 만들었을 때 되살리기가 실패하는 일을 W2에서 놓칠 수 있습니다.
+Recommendation: A because 이번 앱 구조(고정 id, uuid, 지운 줄 없음)는 이미 되살리기와 맞아서 요구만 남기면 되고, 자세한 설계는 서버를 실제로 고칠 때가 정확합니다.
+Completeness: A=8/10, B=9/10
+Pros / cons: 각 선택지에 적었습니다.
+Net: 요구를 남기고 지금은 앱에 집중(A) 대 서버까지 미리 설계(B).
+<gstack-qid:plan-eng-review-w2-contract>
+Header: W2 계약
+Options:
+A) 요구만 적음 (recommended)
+W2 eng 리뷰가 답할 요구 5줄: 기본 항목 id 고정, 항목→기록→멈춤→뽀모도로→목표 순서로 되살림, 같은 이름 항목 합침, 지운 줄 전하기, entry 전체 한 번 올리기. (사람: ~30분 / CC: ~5분, 위험 낮음)
+✅ 이번 구현이 커지지 않고 W2에서 빠뜨릴 것이 목록으로 남습니다.
+✅ 서버를 고칠 때의 실제 앱 구조를 보고 정확히 설계합니다.
+❌ W2 eng 리뷰를 한 번 더 해야 자세한 규칙이 정해집니다.
+B) 지금 전부 설계
+서버 표·동기화 API·되살리기 순서와 충돌 규칙을 이번 리뷰에서 모두 정함. (사람: ~1일 / CC: ~1시간, 위험 중간, T9 뒤 다시 고칠 수 있음)
+✅ W2를 바로 구현할 수 있게 설계가 끝나 있습니다.
+✅ 앱 구조와 서버 구조를 한 번에 맞춰 볼 수 있습니다.
+❌ T9(할 일·목표)가 아직이라 목표·블록 부분을 다시 고칠 가능성이 큽니다.
+
+State: approved
+Actual answer: A) 요구만 적음 (recommended) (eng 4 D8, 2026-11-23)
+Accepted scope: 이 문서에 W2 요구 5줄을 적는다: (1) 기본 항목 id는 모든 기기에서 같은 고정 글자, (2) 되살리기는 항목 → 기록 → 멈춤 → 뽀모도로 → 목표 순서(외래 키), (3) 같은 묶음의 같은 이름 항목이 두 기기에서 생기면 하나로 합치고 기록·목표를 옮김, (4) W2 뒤에 지운 줄(기록·목표·되돌리기)을 서버에 전하는 방법, (5) W2 첫 실행에 폰의 entry·pause·pomodoro·item 전체를 한 번 올림. 자세한 표·API는 W2 eng 리뷰. (외부 검토 9에서 더한 물음) 같은 시간의 옛 slot(서버·남은 큐)과 entry가 다르면 entry가 이긴다: 업데이트 뒤 옛 칸을 고치거나 되돌려도 아직 안 보낸 옛 slot 큐가 올라가기 때문.
+History: D8에 사용자 "이동할거라 이따 다시 하자"(2026-11-22) → 답 없이 멈춤. 이어서 할 때 D8부터 다시 묻는다
+
+### R22: 답 읽기·쓰기를 옮길 때의 회귀 계약
+Finding: Section 3, CRITICAL, 9/10, application/record/entries.ts:29·batchLogic.ts:73·blockLogic.ts:60·scheduler.ts:130(slot을 읽는 10군데를 바꿈), reviewer: Claude
+Plan baseline: R17 A(읽는 10군데를 entry로). 회귀 계약은 정하지 않음
+Runtime evidence: 기존 jest 215개 통과. 관련 테스트는 slot 표를 직접 읽어 확인하므로(예: continueAction.test.ts:12) 대부분 entry를 읽도록 다시 써야 함
+Comparison grid:
+| 선택 | 현재 | A 동작 12개 지킴 + 실기기 | B 동작 12개, jest만 |
+|---|---|---|---|
+| R22 지킬 동작 | 정하지 않음 | 12개(아래) | 12개(아래) |
+| 확인 방법 | jest | jest + v4 실제 모양 DB 이전 테스트 + 실기기 4가지 | jest + v4 실제 모양 DB 이전 테스트 |
+| 일부러 바꾸는 것 | - | slot·큐에 쓰지 않음, 칸 이름, 타이머 뒤 [그대로 계속], 옛 휴식·관계·수면 이름 | 같음 |
+| R17~R21·R23 | approved | approved | approved |
+Question D9:
+D9 — 읽는 곳을 새 표로 옮기면서 꼭 그대로 지킬 동작과 확인 방법을 어디까지 할까요?
+Project/branch/task: refactor/architecture, R17로 바뀌는 10군데의 회귀 계약(R22).
+ELI10: 답을 읽는 10군데를 바꾸므로 지금 잘 되는 동작이 깨질 수 있습니다(`application/record/entries.ts:29`). 두 안 모두 다음 12가지를 테스트로 지킵니다: (1) 60분 안 answered·continued, 지나면 late (2) 답을 고쳐도 출처 유지 (3) 알림 버튼은 이미 답한 칸을 덮지 않음 (4) 놓친 시간 채우기는 기록된 칸과 시트가 뜬 뒤 생긴 칸을 덮지 않음 (5) 묶음은 최근 10칸·두 칸 이상 (6) 되돌리기는 전 값을 되살리고 타이머는 안 지움 (7) 메모 (8) 여러 칸은 한 번에 저장 (9) 타이머와 겹친 부분 빼기 (10) 블록 체크의 겹침 확인과 되돌리기 (11) 맥락 문구는 다음 알림 하나에만 (12) DB 이전 앞뒤 기록 수·분 합계·메모가 같음. 다른 점은 폰에서 직접 확인하느냐입니다.
+Stakes if we pick wrong: 알림 버튼 저장은 앱이 꺼진 상태에서 돌아 jest로 볼 수 없어서, 깨져도 답이 조용히 사라집니다.
+Recommendation: A because 버튼 글자와 앱이 꺼진 상태의 저장은 실제 폰에서만 확인되고, 지난번 고정 알림도 폰에서만 오류 셋을 찾았습니다.
+Completeness: A=10/10, B=7/10
+Pros / cons: 각 선택지에 적었습니다.
+Net: 폰까지 확인(A) 대 자동 테스트만(B).
+<gstack-qid:plan-eng-review-regression-contract>
+Header: 회귀 계약
+Options:
+A) 12가지 + 실기기 (recommended)
+12가지 jest, 실제 모양 v4 DB 이전 테스트, 폰 4가지(앱 꺼진 채 버튼 저장, 버튼 이름 TOEIC, 업데이트 전 옛 버튼, 이전 뒤 시간표). 폰은 확인 전에 여쭙니다. (사람: ~1일 / CC: ~1시간, 위험 낮음)
+✅ 앱이 꺼진 상태의 버튼 저장처럼 jest가 못 보는 길까지 확인합니다.
+✅ 실제 옛 자료 모양으로 이전을 돌려 기록이 사라지지 않음을 봅니다.
+❌ 폰을 연결해 주셔야 하고 30분 알림을 기다리는 시간이 듭니다.
+B) 12가지, jest만
+같은 12가지를 jest로, v4 DB 이전 테스트까지. 폰 확인은 하지 않음. (사람: ~6시간 / CC: ~40분, 위험 중간)
+✅ 폰 없이 바로 끝낼 수 있고 언제든 다시 돌릴 수 있습니다.
+✅ 저장 규칙과 이전 결과는 실제 SQLite로 확인됩니다.
+❌ 버튼 글자와 앱이 꺼진 상태 저장은 확인되지 않은 채 남습니다.
+
+State: approved
+Actual answer: A) 12가지 + 실기기 (recommended) (eng 4 D9, 2026-11-23)
+Accepted scope: 질문의 12가지 동작을 jest로 지킨다. 실제 모양 v4 DB(옛 6칸 답, 타이머와 겹쳐 잘린 조각, 메모, 같은 이름 사용자 항목, 진행 중 타이머)를 v5로 올리는 테스트를 둔다. 실기기 4가지: 앱이 꺼진 채 버튼 저장, 버튼 이름(TOEIC), 업데이트 전 예약된 옛 버튼, 이전 뒤 시간표. 폰을 쓰기 전에 여쭌다. 일부러 바꾸는 것: slot·slot 큐에 쓰지 않음, 칸 이름, 타이머 뒤 [그대로 계속], 옛 휴식·관계·수면 이름.
+History: none
+
+### 확정 설계 (eng 4)
+
+기본 항목(`SYSTEM_ITEMS`, id는 모든 기기에서 고정):
+
+| id | 부모 | 이름 | 알림 답 7칸 | 옛 카테고리에서(F2) |
+|---|---|---|---|---|
+| focus | - | 집중 | - | - |
+| work | focus | 일 | 1 | work(업무) |
+| study | focus | 공부 | 2 | self_dev(자기개발) |
+| exercise | - | 운동 | 3 | exercise |
+| meal | - | 식사 | 4 | - |
+| move | - | 이동 | 5 | - |
+| rest | - | 쉼(옛 휴식 이름 바꿈, 숨김 풂) | 6 | rest, sleep |
+| other | - | 기타 | 7 | relationship |
+
+```
+[쓰기]  기록 시트 · 알림 버튼 · 놓친 시간 · 블록 체크 · 메모
+            │ Answer{slotStart, itemId, how, note, tz}
+            ▼
+        saveEntry ── 한 트랜잭션 ─┬▶ 정한 끝이 지난 세션(일시정지 아님)을 그 시각에 정지(R24)
+                                 └▶ entry (타이머가 덮은 부분을 뺀 빈 조각)      ✗ slot  ✗ slot 큐 (R17)
+                                    빈 조각이 0개면 저장 아님: ping_answered도 남기지 않음
+
+[읽기]  entries.ts 한 곳
+          answersBetween(from,to) ─ 칸마다 지금 답(고치기·되돌리기·덮지 않기·블록 겹침)
+          coveredSlots            ─ 빈 칸 판단(놓친 시간, "비어 있어요")
+          continueCandidate(칸)   ─ g = 그 칸에서 타이머가 덮지 않은 첫 빈 조각의 시작
+                                     시작 < g 이고 끝(g에서 자름) >= 칸 시작 − 30분인 answered·continued·타이머 중
+                                     가장 늦게 끝난 것(같으면 늦게 시작한 것). 1분 미만 타이머는 뺌(R26)
+                                     진행 중 타이머·뽀모도로는 정한 끝이 알림 시각보다 앞이고 일시정지가 아니면 그때 끝난 것으로 봄
+              ├─▶ 기록 시트 [그대로 계속 · 항목]
+              ├─▶ (놓친 시간은 따로: 묶음 바로 앞 한 칸 안의 마지막 기록, 출처 상관없이. 지금 규칙을 지키고 타이머 항목만 더해짐)
+              └─▶ 스케줄러: 다음 알림 하나의 문구 + 버튼
+                     옛 알림 취소 → 묶음 'continue' 글자 등록 → 예약(data.item) (R19)
+
+[버튼]  누름 ─▶ continueTask ─▶ data.item(새) 있으면 그 항목
+                              └▶ data.continue(옛) 있으면 F2 표 → 항목
+                              └▶ 둘 다 모르면 저장하지 않고 알림을 남겨 둠(경고 기록)
+
+[합계]  root = COALESCE(parent_id, id) → 홈 막대. 목표 줄은 T9에서 가까운 줄 하나(R20)
+```
+
+v5 이전(한 트랜잭션, 이 순서로. 외래 키가 바로 검사되고 이름이 묶음 안에서 유일하다):
+1. 이름 비키기: 집중 아래 사용자 항목 `일`·`공부`가 있으면 이름을 자기 id로 바꿔 자리를 비운다.
+2. 기본 항목 `work`·`study`(집중 아래)·`meal`·`move`를 넣는다. `rest` 이름을 쉼으로, 숨김을 푼다.
+3. 1에서 비킨 항목을 가리키는 entry(진행 중 타이머 포함)·plan_v3·`setting.timer_last`의 itemId를 기본 항목으로 옮기고 그 항목을 지운다(OV4).
+4. 옛 slot이 업무·자기개발인 칸마다 그 30분 안의 `focus` 답(타이머 아님)을 work·study로 `UPDATE`.
+5. `sleep` → rest, `relationship` → other로 entry·plan_v3를 옮기고 두 항목을 지운다.
+6. slot·sync_queue는 건드리지 않는다. v3는 얼린 목록을 쓴다(발견 1).
+plan_v3에 같은 날 두 줄이 되면 분을 더하고 앞 position을 쓴다(지금은 plan_v3에 쓰는 코드가 없어 실제로는 0줄).
+기타 아래에는 지금 항목을 만드는 길이 없어(시작 시트는 늘 집중 아래) 기타 쪽 같은 이름 합침은 필요 없다(Codex 3 사실 정정).
+
+칸 하나의 답: 그 30분 안에 완전히 든, 타이머가 아닌 entry들. 여러 조각이면 첫 조각의 항목·출처·메모가 그 칸의 답이다(한 번의 저장이 만든 조각은 모두 같다). 지우기·되돌리기·읽기가 모두 이 기준 하나를 쓴다. 처음 답한 시각(옛 `answered_at`)은 entry에 없다(eng 2 R7에서 이미 정함) → 일부러 바꾸는 것에 더한다. 처음 답한 시각은 `ping_answered` 이벤트에 남는다.
+
+옛 목표와 홈(T9 전): 실제도 목표도 맨 위 항목으로 모은다. 쓰기용 대응표(F2, 업무 → 일)와 홈 합계용(맨 위 항목)을 헷갈리지 않게, 목표는 F2 항목의 root로 더한다(업무·자기개발 목표 → 집중 줄). 줄 순서는 `SYSTEM_ITEMS`의 맨 위 항목만.
+
+아침 제안의 '어제 실제': R11 규칙을 앞당겨 쓴다(entry 분 합, inferred·기타·식사·이동 뺌, 합 240분 이상일 때만, 5분 단위 반올림). 타이머 시간도 들어간다.
+
+알림 문구(맥락): 일 "방금도 일하셨나요?", 공부 "방금도 공부하셨나요?", 운동·쉼은 지금 문구, 식사 "방금도 식사하셨나요?", 이동 "방금도 이동하셨나요?". 기타·집중·사용자 항목은 기본 문구 "지난 30분, 무엇을 하셨나요?"(CEO 리뷰 2 규칙의 연장)이고 버튼에 항목 이름이 붙는다.
+
+### Section 1. 아키텍처
+1. [CRITICAL] (confidence: 9/10) `application/scheduler/plan.ts:224` `.filter((s) => s.source === 'answered' || s.source === 'continued')` — 후보가 타이머를 보지 않는다. 세 화면이 한 함수(`continueCandidate`)를 쓰게 한다.
+2. [CRITICAL] (confidence: 9/10) `application/components/timer/TimerStartSheet.tsx:63` `const recent = await recentItems(db, FOCUS, Date.now());` — 부모가 같은 항목만 찾아 [기타] 칩에 운동·식사·이동·쉼이 나오지 않는다. `timerChips(db, 'focus'|'other', now)` = 기본 칩 + 내 항목, 최근 쓴 순, 6개. 안 쓴 기본 칩은 뒤에 정해진 순서로 채운다.
+3. [INFORMATIONAL] (confidence: 9/10) `application/notifications/backgroundDb.ts:18` `const r = await initDb(db, MIGRATIONS);` — 업데이트 뒤 버튼이 먼저 앱을 깨워도 이전이 먼저 돈다. 문제없음.
+4. [INFORMATIONAL] (confidence: 8/10) `application/db/types.ts:101` — 새 id를 옛 버튼 값(work·rest·exercise)과 같은 뜻으로 둔다.
+- 새 모듈·서비스·경계 없음: design-twice 해당 없음(구조 질문 D1에서 두 안 비교).
+- 실패 시나리오: 업데이트 직후 옛 버튼 → F2 표. 묶음 등록 실패 → 그 알림이 다음 계산 때 다시 걸림(R19).
+- Dispositions: 1 accepted(OV3·D7), 2 accepted(OV2), 3 문제없음, 4 accepted(F2).
+
+### Section 2. 코드 품질
+1. [INFORMATIONAL] (confidence: 9/10) `application/record/entries.test.ts:180` `it('saveSlot·saveSlots·writeSlot은 db/records.ts와 record/entries.ts 밖에서 쓰지 않는다'` — "앱 코드는 slot에 쓰지 않는다" 검사로 바꾼다(R17).
+- 공유 코드: 7칸 격자가 `RecordSheet.tsx`의 SlotSheet·BatchSheet 두 곳에 있다. 같은 파일 안 작은 그림이고 7칸 배치가 디자인 리뷰 전이라 이번에 뽑지 않는다(T9에서 세 번째가 생기면 다시 봄).
+- `CATEGORIES`·`CATEGORY_LABEL`·`CATEGORY_COLOR`는 옛 계획·블록 때문에 T9까지 남는다. 이름과 주석으로 "옛 계획·블록용"임을 적는다.
+- 그림 고칠 파일: entries.ts 머리말(쓰기 그림), continueAction.ts, schema.ts v5, RecordSheet.tsx.
+- Dispositions: 1 accepted(R17 A).
+
+### Section 3. 테스트
+기준: Jest(`npx jest`, node:sqlite 실제 SQLite), CLAUDE.md "테스트".
+
+```
+CODE PATHS                                                   USER FLOWS
+[+] db/schema.ts v5                                          [+] 알림에 답하기
+  ├── [GAP] 새 설치: v1→v5, 항목 8개                            ├── [★★ TESTED, 다시 씀] 칸 누름 → 저장·출처 — recordLogic.test.ts:43
+  ├── [GAP] 업무/자기개발 → 일/공부 (조각·메모·id 유지)         ├── [GAP][→E2E 실기기] 앱 꺼진 채 [그대로 계속]
+  ├── [GAP] 관계→기타, 수면·휴식→쉼, 항목 둘 지움              ├── [GAP][→E2E 실기기] 버튼 이름 = TOEIC
+  ├── [GAP] 같은 이름 합침(기록·목표, 진행 중 타이머)           ├── [GAP][→E2E 실기기] 업데이트 전 옛 버튼
+  ├── [GAP] 이전 실패하면 v4 그대로                            └── [★★ TESTED, 다시 씀] 이미 답한 칸은 덮지 않음 — continueAction.test.ts:29
+  └── [GAP] v3 얼린 목록(v2 자료 → v5)                        [+] 고치기·되돌리기·메모
+[+] db/records.ts wipeLocalData                                ├── [★★★ TESTED, 다시 씀] 되돌리기 두 갈래 — entries.test.ts:115,128
+  └── [GAP] 기본 항목 8개 모두 남음(일·공부 포함)                └── [GAP] 잘린 조각이 있는 칸 되돌리기
+[+] record/entries.ts                                        [+] 놓친 시간
+  ├── saveEntry                                                ├── [★★★ TESTED, 다시 씀] 묶음 규칙 — batchLogic.test.ts:65~134
+  │   ├── [★★★ TESTED, 다시 씀] 타이머 겹침·5분 멈춤 — :71~97   └── [GAP] 직전이 타이머면 [그대로 계속 · TOEIC]
+  │   ├── [★★★ TESTED, 다시 씀] 여러 칸 한 트랜잭션 — :104      [+] 타이머 시작
+  │   └── [GAP] slot·큐에 아무것도 쓰지 않음                     ├── [GAP] [기타]+운동 칩 → 운동 합계
+  └── continueCandidate                                        ├── [GAP] [기타]만 → 기타
+      ├── [★★ TESTED, 다시 씀] answered·continued 60분          └── [GAP] 지난번 고른 묶음·칩이 미리 골라짐
+      ├── [GAP] 타이머 15:47 끝 → 15:30 칸 후보 = 그 항목       [+] 시간표·홈
+      ├── [GAP] 그 칸 자신의 답은 후보가 아님                    ├── [GAP] 일·공부 → 집중 합계, 식사·이동 줄이 빠지지 않음
+      └── [GAP] 진행 중 타이머·지운 기록 제외                    └── [GAP][→E2E 실기기] 이전 뒤 시간표 이름
+[+] record/items.ts                                          [+] 오류
+  ├── timerChips [GAP] 순서·6개·안 쓴 기본 칩 채움               ├── [GAP] 모르는 item id 버튼: 저장 안 하고 알림 남김
+  └── [GAP] 기타 아래 운동·식사·이동·쉼 이름 → 그 기본 항목      └── [★★ TESTED] 저장 실패 한 줄 안내(기존 D31)
+[+] scheduler
+  ├── [★★ TESTED, 다시 씀] 문구는 다음 알림 하나 — scheduler.test.ts:126
+  ├── [GAP] 취소 → 묶음 등록 → 예약 순서(가짜 notifier 호출 기록)
+  └── [GAP] 항목 이름을 바꾸면 다시 건다
+[+] notifications/continueTask 데이터 풀기 [GAP] item / 옛 continue / 둘 다 없음
+[+] pingEvents [GAP] ping_answered에 cell·item
+[+] blockLogic·todoLogic [★★ TESTED, 다시 씀] 겹침·덮기·되돌리기, [GAP] 옛 카테고리 → 새 칸
+[+] morningPlan [★★ TESTED, 다시 씀] 어제 실제(entry에서)
+
+COVERAGE(바뀐 경로): 11/37 (30%, 모두 entry 기준으로 다시 씀)  |  GAPS: 26 (실기기 4)
+```
+
+- 새 테스트는 기존 파일에 줄을 더한다: `db/migrate.test.ts`(v5 6개), `db/records.test.ts`(wipe 1), `record/entries.test.ts`(5), `record/items`는 테스트 파일이 없어 `record/items.test.ts` 새로(3), `record/timerHome.test.ts`(지난번 묶음 1), `scheduler/scheduler.test.ts`(2), `record/continueAction.test.ts`(3: 데이터 풀기를 순수 함수로), `scheduler/pingEvents.test.ts`(1), `record/blockLogic.test.ts`(1), `record/batchLogic.test.ts`(1), `record/timeline.test.ts`·`planVsActual.test.ts`(합계 2).
+- 이 계획으로 쓸모없어지는 테스트: `migrate.test.ts:145`(기본 항목 여섯 개)는 v3까지만 올려 확인하도록 고침, `entries.test.ts:180`(옛 쓰기 함수 위치)은 "slot 쓰기 없음"으로 바꿈, `records.test.ts`의 saveSlot 동작 테스트는 함수를 지우면 함께 지움. `engine.test.ts`의 slot 큐 테스트는 옛 큐가 남아 있으므로 그대로 둔다.
+- LLM·프롬프트 변경 없음. 실기기 4가지는 R22.
+- Dispositions: GAP 26개 모두 accepted(R22 A, OV1~OV5, R17, R19의 필요한 증명).
+
+### Section 4. 성능
+No issues found. 기록 조회는 `entry_start` 인덱스, 후보 조회는 칸 앞뒤 1~2시간 범위. v5 이전은 업무·자기개발 slot 수만큼 UPDATE(1년 최대 약 1.7만 칸[estimated], 한 트랜잭션). 묶음 등록은 다음 알림이 바뀔 때만 한 번.
+
+## Decision ledger (eng 4, 외부 검토 뒤)
+
+### R24: 정한 끝이 지난 타이머와 알림 답
+Finding: 외부 검토 1, CRITICAL, 10/10, application/record/entries.ts:85 `const session: Span = [t.start_at, t.end_at ?? Infinity];`, reviewer: Claude 에이전트
+Plan baseline: OVERLAP D12(타이머가 덮은 부분은 빼고 빈 부분만 저장), R17 A. 정한 끝이 지난 진행 중 세션은 정하지 않음
+Runtime evidence: 임시 테스트(node:sqlite, 2026-11-23): 05:35~05:50 타이머 뒤 06:00 칸 saveContinue → 'saved', entry에는 타이머만, slot에만 답. extendTimer는 base = max(planned, now)로 세션을 이어 붙임(timerLogic.ts:188)
+Comparison grid:
+| 선택 | 현재 | A 답이 타이머를 정한 끝에 끝냄 | B 덮는 범위만 자름 | C 조사 | D 미룸 |
+|---|---|---|---|---|---|
+| R24 정한 끝이 지난 세션 | 무한대까지 덮어 답이 사라짐 | 답을 저장할 때 정한 끝으로 정지한 뒤 빈 부분에 저장 | 세션은 진행 중, 덮는 범위만 정한 끝까지 | 두 안을 테스트로 견줘 봄(30분 안), 구현 변경 없음 | 그대로 |
+| [30분 더] | 앱을 열면 뜸 | 이미 끝나 안 뜸 | 뜸, 누르면 답과 겹침 | 그대로 | 그대로 |
+| 일시정지 중 세션 | 덮지 않음 | 그대로 | 그대로 | 그대로 | 그대로 |
+| R25·R26 | pending | pending | pending | pending | pending |
+Question D10:
+D10 — 타이머가 끝난 뒤 앱을 열지 않고 알림에 답하면 어떻게 할까요?
+Project/branch/task: refactor/architecture, 외부 검토 지적 1(R24).
+ELI10: 14:35에 15분 타이머를 켜면 14:50에 끝나지만, 앱을 열기 전까지는 표에 [진행 중]으로 남습니다. 그래서 15:30 알림에 답해도 타이머가 계속 덮고 있다고 보고 답을 저장하지 않습니다(`application/record/entries.ts:85`, 임시 테스트로 확인). 지금은 옛 표에 사본이 남지만 옛 표를 끝내면 답이 사라집니다.
+Stakes if we pick wrong: 저장됐다고 보이는데 실제로는 없는 답이 생기거나, 나중에 [30분 더]를 눌러 같은 시간이 두 번 기록됩니다.
+Recommendation: A because 알림에 답했다는 것은 타이머가 끝났다는 뜻이고, 그때 정한 끝 시각으로 끝내면 겹칠 시간이 남지 않습니다.
+Completeness: A=10/10, B=7/10, C=3/10, D=1/10
+Pros / cons: 각 선택지에 적었습니다.
+Net: 답할 때 타이머를 끝냄(A) 대 덮는 범위만 고침(B).
+<gstack-qid:plan-eng-review-timer-past-end>
+Header: 타이머 끝
+Options:
+A) 정한 끝에 끝내고 저장 (recommended)
+답을 저장할 때 정한 끝이 지난 세션(일시정지 아님)을 그 시각으로 정지하고 빈 부분에 저장. (사람: ~3시간 / CC: ~15분, 위험 낮음)
+✅ 답이 늘 남고 타이머 시간과 겹치지 않습니다.
+✅ 타이머를 끝내는 기존 함수(정한 끝 시각)를 그대로 씁니다.
+❌ 답한 뒤 앱을 열면 [30분 더]를 고를 수 없습니다.
+B) 덮는 범위만 자름
+세션은 진행 중으로 두고, 덮는 범위를 정한 끝까지만 계산. (사람: ~2시간 / CC: ~10분, 위험 중간)
+✅ 답이 사라지지 않고 앱을 열면 [30분 더]도 그대로 뜹니다.
+✅ 고치는 곳이 계산 함수 하나뿐입니다.
+❌ [30분 더]를 누르면 세션이 이어져 이미 답한 시간과 겹칩니다.
+C) 조사하고 정함
+두 안을 테스트로 견줘 보고 다시 여쭘(30분 안). 구현 변경 없음. (사람: ~2시간 / CC: ~30분)
+✅ [30분 더]를 실제로 쓰는 경우를 보고 정할 수 있습니다.
+✅ 지금 승인되는 변경이 없어 되돌릴 것이 없습니다.
+❌ 답이 사라지는 문제가 정해지지 않은 채 남습니다.
+D) 이 제안만 미룸
+지금 동작 그대로 두고 나중에 정함. 다른 결정은 그대로. (사람: 0 / CC: 0)
+✅ 이번 변경 범위가 커지지 않습니다.
+✅ 타이머 쪽 코드를 건드리지 않습니다.
+❌ 옛 표를 끝내는 순간 그 답이 실제로 사라집니다.
+
+State: approved
+Actual answer: A) 정한 끝에 끝내고 저장 (recommended) (eng 4 D10, 2026-11-23)
+Accepted scope: 답을 저장할 때(기록 시트·알림 버튼·놓친 시간·블록 체크) 같은 트랜잭션에서, 정한 끝(planned_end_at)이 지금보다 앞이고 일시정지 중이 아닌 진행 중 세션을 정한 끝으로 정지한 뒤(stopTimer(now, planned)) 빈 부분에 저장한다. 빈 부분이 하나도 없으면 'saved'로 처리하지 않고 ping_answered도 남기지 않는다. 테스트: 14:35~14:50 타이머 뒤 15:00 칸 답이 남음, 14:30 칸은 14:50~15:00만, 일시정지·스톱워치·아직 안 끝난 타이머는 그대로, 답 뒤 끝 시트가 안 뜸.
+History: none
+
+### R25: 버튼 묶음 등록이 실패했을 때
+Finding: 외부 검토 Codex 4, INFORMATIONAL, 7/10, application/scheduler/scheduler.ts:149 `await notifier.cancel(row.notification_id);`, reviewer: Codex
+Plan baseline: R19 A: 옛 알림 취소 → 묶음 등록 → 예약. 예약이 실패하면 다음 계산 전까지 그 알림이 빠짐(받아들임). 등록 실패는 정하지 않음
+Runtime evidence: rescheduleNow는 실패를 경고로 남기고 끝난다(appRuntime.ts). 다음 계산은 앱을 열거나 답하거나 타이머를 바꿀 때
+Comparison grid:
+| 선택 | 현재 | A 버튼 없이 예약 | B 그대로 실패 | C 조사 | D 미룸 |
+|---|---|---|---|---|---|
+| R25 등록 실패 | 해당 없음(앱 시작 때 등록) | 그 알림을 버튼 없이 기본 문구로 예약, 다음 계산에서 다시 시도 | 예외로 멈춰 그 알림이 빠짐 | 실기기에서 등록 실패가 나는지 확인, 구현 변경 없음 | 정하지 않음 |
+| R24 | approved A | approved A | approved A | approved A | approved A |
+| R26 | pending | pending | pending | pending | pending |
+Question D11:
+D11 — 알림 버튼 등록이 실패하면 그 알림을 어떻게 할까요?
+Project/branch/task: refactor/architecture, 외부 검토 Codex 지적 4(R25).
+ELI10: D7에서 옛 알림을 취소하고, 버튼 글자를 등록하고, 새 알림을 예약하기로 했습니다. 가운데 등록이 실패하면 옛 알림은 이미 취소됐고(`application/scheduler/scheduler.ts:149`) 새 알림은 아직 없어서, 앱을 다시 열 때까지 다음 30분 알림이 오지 않습니다. 버튼은 덤이고 알림이 본체입니다.
+Stakes if we pick wrong: 버튼 하나 때문에 30분 알림 자체가 조용히 빠집니다.
+Recommendation: A because 버튼 없이라도 알림은 울리고, 등록은 다음 계산 때 다시 시도됩니다.
+Completeness: A=9/10, B=5/10, C=3/10, D=2/10
+Pros / cons: 각 선택지에 적었습니다.
+Net: 알림을 지킴(A) 대 실패를 그대로 둠(B).
+<gstack-qid:plan-eng-review-continue-register-fail>
+Header: 등록 실패
+Options:
+A) 버튼 없이 예약 (recommended)
+등록이 실패하면 그 알림은 버튼 없이 기본 문구로 예약하고 경고를 남김. (사람: ~30분 / CC: ~5분, 위험 낮음)
+✅ 등록이 실패해도 30분 알림은 빠지지 않습니다.
+✅ 다음 계산 때 문구가 달라 다시 걸려 버튼이 돌아옵니다.
+❌ 실패 처리 코드 몇 줄과 테스트 하나가 늘어납니다.
+B) 실패 그대로
+예외로 멈추고 다음 계산(앱 열기·답·타이머)에서 다시 걺. (사람: 0 / CC: 0, 위험 중간)
+✅ 코드가 늘지 않고 지금 예약 실패와 같은 방식입니다.
+✅ 드문 경우라 실제로는 거의 생기지 않을 수 있습니다.
+❌ 앱을 열지 않으면 그 뒤 알림도 다시 걸리지 않을 수 있습니다.
+C) 조사하고 정함
+실기기에서 등록이 실패하는 경우가 있는지 확인(30분 안). 구현 변경 없음. (사람: ~1시간 / CC: ~20분)
+✅ 실제로 생기는 문제인지 알고 정할 수 있습니다.
+✅ 지금 승인되는 변경이 없습니다.
+❌ 드문 실패는 짧은 확인으로 안 나올 수 있습니다.
+D) 이 제안만 미룸
+지금 정하지 않음. R19 순서는 그대로. (사람: 0 / CC: 0)
+✅ 이번 범위가 커지지 않습니다.
+✅ 나중에 실패가 보이면 그때 더할 수 있습니다.
+❌ 실패해도 사용자에게 보이지 않아 알아차리기 어렵습니다.
+
+State: approved
+Actual answer: A) 버튼 없이 예약 (recommended) (eng 4 D11, 2026-11-23)
+Accepted scope: 재계산 중 버튼 묶음 등록이 실패하면 그 알림을 버튼 없이 기본 문구(text_kind 'default')로 예약하고 경고를 남긴다. 다음 재계산에서 text_kind가 달라 다시 걸린다. 테스트: 등록이 던지는 가짜 notifier에서 알림은 걸리고 버튼·item 데이터가 없음, 다음 재계산에 버튼이 붙음.
+History: none
+
+### R26: 아주 짧은 타이머 기록을 [그대로 계속] 후보에서 뺄지
+Finding: 외부 검토 4(뒷부분), INFORMATIONAL, 6/10(Medium confidence, verify this is actually an issue), application/record/timerLogic.ts:156 `end = Math.max(end, r.entry.start_at);`, reviewer: Claude 에이전트
+Plan baseline: OV3: 직전 기록의 항목을 잇는다. 길이 조건 없음
+Runtime evidence: stopTimer는 0초 세션도 남긴다. 시간표는 1분 미만 멈춤을 없는 셈으로 봄(timeline.ts SOFT_MIN_MS). 실제로 얼마나 생기는지는 모름
+Comparison grid:
+| 선택 | 현재 | A 1분 미만 뺌 | B 길이 조건 없음 | C 조사 | D 미룸 |
+|---|---|---|---|---|---|
+| R26 짧은 타이머 | 정하지 않음 | 실제로 흐른 시간 1분 미만 타이머는 후보에서 뺌 | 몇 초짜리도 후보 | 개발자 폰 기록에서 1분 미만 세션 수를 셈, 구현 변경 없음 | 정하지 않음 |
+| R24·R25 | approved | approved | approved | approved | approved |
+Question D12:
+D12 — 실수로 켰다 끈 몇 초짜리 타이머도 [그대로 계속]의 직전 기록으로 볼까요?
+Project/branch/task: refactor/architecture, 외부 검토 지적 4의 뒷부분(R26).
+ELI10: 두 시간 동안 일로 답하다가 타이머를 잘못 눌러 5초 뒤 정지하면, 가장 늦게 끝난 기록은 그 5초짜리입니다(`application/record/timerLogic.ts:156`은 짧은 세션도 남깁니다). 그러면 다음 알림 버튼이 [그대로 계속 · 일]이 아니라 잘못 켠 항목이 됩니다. 시간표는 이미 1분 미만 멈춤을 없는 셈으로 봅니다.
+Stakes if we pick wrong: 버튼 이름을 안 보고 누르면 지난 30분이 잘못 켠 항목으로 저장됩니다.
+Recommendation: A because 1분 미만은 실수로 켠 것으로 보는 편이 맞고, 시간표의 1분 기준과 같아 새로 외울 규칙이 없습니다.
+Completeness: A=9/10, B=6/10, C=3/10, D=4/10
+Pros / cons: 각 선택지에 적었습니다.
+Net: 실수를 걸러냄(A) 대 규칙 없이 단순하게(B).
+<gstack-qid:plan-eng-review-continue-min-length>
+Header: 짧은 기록
+Options:
+A) 1분 미만 뺌 (recommended)
+실제로 흐른 시간이 1분 미만인 타이머는 후보에서 뺌. 알림 답 조각은 그대로 후보. (사람: ~30분 / CC: ~5분, 위험 낮음)
+✅ 잘못 켠 타이머가 두 시간 동안의 답을 가리지 않습니다.
+✅ 시간표의 1분 기준과 같아 규칙이 하나입니다.
+❌ 조건이 하나 늘어 테스트 한 줄이 더 필요합니다.
+B) 길이 조건 없음
+몇 초짜리도 가장 늦게 끝났으면 후보. (사람: 0 / CC: 0, 위험 낮음)
+✅ 규칙이 [가장 늦게 끝난 것] 하나라 설명이 짧습니다.
+✅ 버튼에 이름이 보여 다르면 앱에서 고를 수 있습니다.
+❌ 잘못 켠 항목이 다음 알림 버튼에 나옵니다.
+C) 조사하고 정함
+개발자 폰 기록에서 1분 미만 세션이 얼마나 있는지 셈(폰을 쓰기 전에 여쭘). 구현 변경 없음. (사람: ~30분 / CC: ~10분)
+✅ 실제로 생기는 일인지 숫자로 알 수 있습니다.
+✅ 지금 승인되는 변경이 없습니다.
+❌ 한 사람 기록이라 테스터의 실수까지는 알 수 없습니다.
+D) 이 제안만 미룸
+테스터 뒤에 다시 봄. (사람: 0 / CC: 0)
+✅ 이번 변경이 늘지 않습니다.
+✅ 테스터 기록으로 정할 수 있습니다.
+❌ 그동안 잘못 켠 항목이 버튼에 나올 수 있습니다.
+
+State: approved
+Actual answer: A) 1분 미만 뺌 (recommended) (eng 4 D12, 2026-11-23)
+Accepted scope: 실제로 흐른 시간(activeMs)이 1분 미만인 타이머 세션은 continueCandidate에서 뺀다. 알림 답 조각은 길이와 상관없이 후보다. 테스트: 5초 타이머 뒤 후보는 그 앞의 답, 1분 타이머는 후보.
+History: none
+
+### Outside Voice (2026-11-23)
+- Codex(gpt-6-astra, plan-review): completed, 지적 5개(High 3, Medium 2). 명령 실행이 Codex 정책에 막혀 코드 없이 계획 글(30KB에서 잘림)만 봤다.
+  - 1 v5 순서 → 사실 정정(순서 고침). 2 삭제 대상 참조 → 사실 정정(plan_v3·timer_last까지, 진행 중 타이머는 entry 줄이라 함께 옮겨짐). 3 기타 아래 같은 이름 → 해당 없음(지금 만드는 길이 없음). 4 등록 실패 → R25. 5 측정 → 아래 정정.
+- Claude 에이전트(Plan, 같은 하네스): completed, 지적 10개(Critical 1, High 6, Medium 3). 코드와 대조.
+  - 1 정한 끝이 지난 타이머 → 임시 테스트로 확인(지금도 있는 오류), R24. 2 예약 때 진행 중 타이머 후보 → OV3 구현에 넣음. 3 창 경계(>=) → 사실 정정. 4 후보 상한 → 사실 정정(빈 조각 시작 기준), 짧은 세션은 R26. 5 놓친 시간 후보 → 지금 규칙 유지로 정정. 6 옛 목표 두 줄 → 합계는 맨 위 항목으로 정정. 7 v5 순서 → Codex 1과 같음. 8 answered_at·조각 → 정의를 적고 일부러 바꾸는 것에 더함. 9 아침 제안·옛 큐 → R11 규칙, W2 물음 추가. 10 측정·목표 → 아래 정정, R20 명확히.
+- 측정 정정(OV5): 답까지 걸린 시간은 `ping_displayed`가 아니라 **알림 시각(칸 끝)에서 `ping_answered` 시각까지**로 잰다(앱이 꺼진 채 버튼으로 답하면 표시 기록이 남지 않는다). 응답률 = `ping_answered` ÷ `ping_scheduled`(이미 남음)를 함께 본다. `ping_answered`는 첫 답만 남고(고친 뒤는 안 남음) 놓친 시간 채우기·블록 체크는 들어가지 않는다. 테스터는 처음부터 7칸이라 바꾸기 전 기준값은 없다(남는 위험).
+- 겹친 지적: v5 순서(Codex 1·Claude 7), 측정(Codex 5·Claude 10). 나머지는 한쪽만.
+
+Approval readiness: PASS — structure D1 B, R17 D2 A, R18 D3 A, R23 D4 A, R20 D5 A, R19 D7 A(D6 설명 요청 뒤), R21 D8 A, R22 D9 A, R24 D10 A, R25 D11 A, R26 D12 A. 질문 없이 넣은 것은 승인된 CEO 3 D1~D5·F2·OV1~OV5와 위 R의 구현에 필요한 것(발견 1·2·4·5, Section 1의 1·2·4, 외부 검토 사실 정정)뿐이다.
+
+### NOT in scope
+- 할 일 블록 7칸과 목표 줄(R18·R20 구현): T9, 바로 다음 작업.
+- 서버·되살리기: W2(R21 요구만 적음).
+- 7칸 배치·새 칸 색·시작 시트 [집중|기타] 모양: `/plan-design-review`.
+- 옛 slot 표·큐 지우기, 옛 버튼 묶음 6개 지우기: 남아도 해가 없음.
+- 목표를 식사·이동·쉼에 두기: 요청이 없음(디자인 4.3d의 목표 대상 그대로).
+
+### What already exists
+- `saveEntry`·`emptyParts`·`coveredSlots`(entries.ts), `recentItems`·`findOrCreateItem`(items.ts), `stopTimer`·`activeMs`(timerLogic.ts), `root_id` 합계(timeline.ts), 버전별 이전 틀(migrate.ts), `pingEvents`. 모두 다시 쓴다. 새로 만드는 모듈 없음.
+
+### Failure modes
+| 길 | 현실적인 실패 | 테스트 | 처리 | 사용자가 보는 것 |
+|---|---|---|---|---|
+| v5 이전 | 같은 이름 항목으로 유일 인덱스 충돌 | 있음(계획) | 트랜잭션 롤백 | "업데이트 중 문제가 생겼어요"(지금 화면) |
+| 알림 버튼 저장 | 앱 꺼짐, 옛 데이터 열쇠 | 있음 + 실기기 | F2 표, 모르면 알림 남김 | 알림이 남음 |
+| 정한 끝이 지난 타이머 뒤 답 | 답이 조용히 사라짐(지금 있는 오류) | 있음(R24) | 정한 끝에 정지 뒤 저장 | 답이 남음 |
+| 버튼 묶음 등록 | 등록 예외 | 있음(R25) | 버튼 없이 예약 | 알림은 울림 |
+| 계정 전환 | 기본 항목 삭제 | 있음(wipe) | 기본 id는 지우지 않음 | 없음 |
+| W2 전 폰 분실 | 답이 서버에 없음 | 없음 | 받아들인 위험(R17, 개발자 폰뿐) | 기록 없음(테스터 전 W2로 막음) |
+
+critical gaps: 0.
+
+### Worktree parallelization strategy
+Sequential implementation, no parallelization opportunity. T7' → T16 → T15 → T17 → T18이 모두 `db/`·`record/`를 함께 고친다. T9는 그 뒤.
+
+### 외부 검토 뒤 더한 테스트(6)
+정한 끝이 지난 타이머 뒤 답(R24), 등록 실패(R25), 5초·1분 타이머 후보(R26), 두 칸 앞 답도 후보(>=), 진행 중 타이머의 정한 끝이 다음 알림 전이면 후보, v5가 `timer_last`를 옮김.
+
+## Implementation Tasks
+Synthesized from this review's findings. Each task derives from a specific finding above. Run with Claude Code or Codex; checkbox as you ship.
+
+- [ ] **T7' (P1, human: ~3시간 / CC: ~20분)** — db — 기본 항목 8개·7칸 목록·F2 대응표를 `db/types.ts` 한 곳에, 탈퇴 지우기는 기본 id 제외
+  - Surfaced by: Scope Challenge 2·4, OV4
+  - Files: application/db/types.ts, application/db/records.ts, application/record/planVsActual.ts, application/record/categoryStyle.ts
+  - Verify: `npx jest db record && npx tsc --noEmit`
+- [ ] **T16 (P1, human: ~5시간 / CC: ~30분)** — db — v5 이전(위 순서 6단계)과 v3 목록 얼리기
+  - Surfaced by: Scope Challenge 1·5, OV1·OV4, Codex 1·2, Claude 7
+  - Files: application/db/schema.ts, application/db/migrate.test.ts
+  - Verify: `npx jest db`(실제 모양 v4 DB)
+- [ ] **T15 (P1, human: ~1.5일 / CC: ~1.5시간)** — record/scheduler/UI — 답을 entry로만 쓰고 10군데를 entry로 읽기, 정한 끝이 지난 타이머 정지(R24), 7칸 기록 시트·놓친 시간, [그대로 계속 · 항목](R19·R25·R26), 옛 버튼(F2)
+  - Surfaced by: R17, R19, R22, R24~R26, Section 1의 1
+  - Files: application/record/entries.ts, batchLogic.ts, blockLogic.ts, todoLogic.ts, recordLogic.ts, continueAction.ts, morningPlan.ts, application/scheduler/plan.ts, scheduler.ts, expoNotifier.ts, application/notifications/continueTask.ts, application/components/record/RecordSheet.tsx, RecordToast.tsx, application/components/todo/TodoScreen.tsx, application/store/appStore.ts
+  - Verify: `npx jest && npx tsc --noEmit`, 실기기 4가지(R22, 폰 쓰기 전 여쭘)
+- [ ] **T17 (P1, human: ~4시간 / CC: ~25분)** — UI/record — 시작 시트 [집중|기타]와 칩(`timerChips`), 지난번 묶음 기억, 기타 아래 기본 이름 막기
+  - Surfaced by: Section 1의 2, OV2
+  - Files: application/record/items.ts, application/record/timerHome.ts, application/components/timer/TimerStartSheet.tsx
+  - Verify: `npx jest record`, 실기기
+- [ ] **T18 (P2, human: ~1시간 / CC: ~10분)** — scheduler — `ping_answered`에 cell·item
+  - Surfaced by: OV5
+  - Files: application/scheduler/pingEvents.ts, pingEvents.test.ts
+  - Verify: `npx jest scheduler`
+- [ ] **T9 (P1, human: ~2일 / CC: ~1.5시간, carried)** — UI/record — 할 일 목표 줄(eng 3 R8~R13) + 블록 7칸(R18) + 가까운 줄 하나(R20). 이 묶음 바로 다음, 테스터 빌드 전
+  - Surfaced by: R18, R20, R23
+  - Files: eng 3 T9와 같음 + application/components/todo/BlockEditSheet.tsx
+  - Verify: eng 3 T9와 같음
+- _No new tasks from Performance._
+
+### Unresolved decisions
+없음.
+
+### Completion summary (eng 4)
+- Step 0: Scope Challenge — scope accepted as-is (구조 B)
+- Reality rows: 7/7 applicable rows emitted (PLAN_REALITY complete), 0 unverified premises
+- Architecture Review: 3 issues found
+- Code Quality Review: 1 issue found
+- Test Review: diagram produced, 32 gaps identified(외부 검토 뒤 6개 포함, 모두 구현 때 채움)
+- Performance Review: 0 issues found
+- NOT in scope: written
+- What already exists: written
+- TODOS.md updates: 0 items proposed to user
+- Failure modes: 0 critical gaps flagged
+- Unresolved decisions: 0 in this review
+- Outside voice: Codex completed(코드 없이 계획 글만), Claude 에이전트 completed
+- Parallelization: 1 lane, 0 parallel / 5 sequential
+- Lake Score: 2/7 = 10/10 안을 고른 답 2개(R22, R24) / 점수를 매긴 답 7개(R17, R20, R21, R22, R24, R25, R26)
+
 ## GSTACK REVIEW REPORT
 
 | Review | Trigger | Why | Runs | Status | Findings |
 |--------|---------|-----|------|--------|----------|
-| CEO Review | `/plan-ceo-review` | Scope & strategy | 3 | CLEAR | 3회(11-22 알림 답 카테고리): mode: HOLD_SCOPE, 0 critical gaps. D1~D5·F1·F2·OV1~OV5 결정, eng 소유 4건 넘김 |
-| Outside Review | codex (plan-review, CEO 3) + Claude 에이전트(같은 하네스) | Independent 2nd opinion | 3 | completed | CEO 3: Codex 5 findings; 5 resolved(OV2·OV3·OV5, W2로 넘김 1, 사실 정정 1). Claude(native) 10 findings; 10 resolved(OV1·OV2·OV3·OV4·OV5, 사실 정정 2, eng 2, 위험 기록 1). 이전: eng 3 codex 5개 처리 |
-| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 3 | ISSUES OPEN | 3회(11-18 T9): 4 issues, 0 critical gaps. R15 조사 1개 남음. CEO 3에서 넘긴 4건(slot 끝·할 일 블록 목록·[그대로 계속] 등록 방식·W2 복원 계약)은 아직 eng 리뷰 전 |
-| Design Review | `/plan-design-review` | UI/UX gaps | 2 | ISSUES OPEN | 2회(11-18): score: 3/10 → 7/10, 21 decisions. CEO 3의 7칸 배치·새 칸 색·시작 시트 [집중\|기타]는 디자인 리뷰 몫 |
+| CEO Review | `/plan-ceo-review` | Scope & strategy | 3 | CLEAR | 3회(11-22 알림 답 카테고리): mode: HOLD_SCOPE, 0 critical gaps |
+| Outside Review | codex (plan-review, eng 4) + Claude 에이전트(같은 하네스) | Independent 2nd opinion | 4 | completed | eng 4: Codex 5 findings, Claude(native) 10 findings, 모두 처리(R24·R25·R26, 사실 정정). 이전 CEO 3: 15개 처리 |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 4 | ISSUES OPEN | 4회(11-23): 36 issues, 0 critical gaps. 모두 구현 계획에 넣음, 결정 12개 모두 답 있음. 3회(T9)의 R15 조사 1개는 테스터 뒤 |
+| Design Review | `/plan-design-review` | UI/UX gaps | 2 | ISSUES OPEN | 2회(11-18): score: 3/10 → 7/10, 21 decisions. 7칸 배치·새 칸 색·시작 시트 [집중\|기타]·목표 줄 이름(R20)은 아직 |
 | DX Review | `/plan-devex-review` | Developer experience gaps | 0 | — | — |
 
-- **OUTSIDE COVERAGE:** codex(gpt-6-astra), plan-review(CEO 3), completed, 지적 5개 모두 처리. 단 코드 읽기가 Codex 실행 정책에 막혀 계획 글만 보고 검토함. Claude 에이전트(Plan, 같은 하네스)는 외부 coverage가 아닌 native 검토로 기록, 지적 10개 모두 처리. 이전 단계: eng 3 codex completed, 디자인 리뷰 2 codex unavailable.
-- **CROSS-MODEL:** Codex와 Claude가 겹쳐 짚은 것은 운동 두 줄 집계, 타이머 뒤 [그대로 계속], 측정 부재 셋. Claude만 숨김 방식의 복잡도·이름 충돌·문서의 사실 오류 둘(코드로 확인)을, Codex만 복원 계약·옛 앱 내려받기(코드 확인 결과 지금은 해당 없음)를 짚었다.
-- **VERDICT:** CEO CLEARED — 알림 답 7칸·타이머 집중/기타 범위 확정. 구현 전 eng review required(넘긴 4건과 T7'·T16 이전 설계), 화면은 /plan-design-review.
+- **OUTSIDE COVERAGE:** codex(gpt-6-astra), plan-review(eng 4), completed, 지적 5개 처리. 코드 실행이 막혀 계획 글(30KB에서 잘림)만 봤다. Claude 에이전트(Plan)는 외부가 아닌 native 검토, completed, 지적 10개 처리. 이전 단계: CEO 3 codex completed, 디자인 리뷰 2 codex unavailable.
+- **CROSS-MODEL:** 겹친 것은 v5 이전 순서와 측정. Claude만 정한 끝이 지난 타이머 뒤 답 유실(임시 테스트로 확인), 후보 규칙의 경계·상한, 옛 목표 두 줄을 찾았고, Codex만 버튼 등록 실패를 찾았다.
+- **VERDICT:** CEO CLEARED. Eng는 지적이 모두 계획에 들어갔고 남은 결정이 없어 구현할 수 있다(기록상 상태는 issues_open = 구현할 일 36개). 화면(7칸·시작 시트)은 구현 전 `/plan-design-review`. eng review required는 이번 리뷰로 채움.
 
 **UNRESOLVED DECISIONS:**
-- + 4 unresolved from prior reviews
+- + 3 unresolved from prior reviews
