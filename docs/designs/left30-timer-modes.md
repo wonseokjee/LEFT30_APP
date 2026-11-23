@@ -2087,19 +2087,231 @@ Synthesized from this review's findings. Each task derives from a specific findi
 - Parallelization: 1 lane, 0 parallel / 5 sequential
 - Lake Score: 2/7 = 10/10 안을 고른 답 2개(R22, R24) / 점수를 매긴 답 7개(R17, R20, R21, R22, R24, R25, R26)
 
+## Eng Review 5: 집중 묶음 없앰 반영 (/plan-eng-review, 2026-11-23, T19)
+
+대상(고정): 이 문서 "Eng Review 4" 확정 설계를 `left30-visual.md` 4.3e H2(타이머는 늘 공부, 집중 묶음 없음, 사용자 항목은 공부 아래)·H3(목표는 공부·과목만)에 맞춘다. 구현 코드는 쓰지 않는다.
+
+### Scope Challenge
+- 구조는 eng 4 D1 B(새 파일 없음) 그대로(exact prior approval). 고치는 파일 수 변화 없음.
+- 이미 있는 것: 시작 시트 칩 `recentItems(db, FOCUS, …)`(`application/components/timer/TimerStartSheet.tsx:63`)과 기본값 `prefs.itemId ?? FOCUS`(`:103`)는 이미 "공부 아래 항목, 없으면 공부"와 같은 모양이다. eng 4 Section 1의 2번(`timerChips`로 넓히기)과 T17은 필요 없어진다.
+- 승인된 결정의 구현이라 묻지 않는 것: F2(업무 → 일, 자기개발 → 공부), OV4(공부 아래 사용자 "공부"는 공부로, 사용자 "일"은 맨 위 일로 합침), R20(공부 줄 = 공부 + 따로 목표 줄이 없는 공부 아래 항목, H3), 홈 합계는 맨 위 항목 기준.
+- Scope record: feature answers: 없음; structure: eng 4 D1 B 그대로; accepted scope: H2·H3 반영; pending remedies: R27.
+- 결과: scope accepted as-is.
+
+REALITY: premise-table pass 칩·기본값 두 줄 확인 unverified=0 application/components/timer/TimerStartSheet.tsx:63
+REALITY: already-done pass v5 코드 없음(구현 전) application/db/schema.ts:156
+REALITY: surface-check pass 새 CLI·HTTP 없음 application/db/schema.ts:156
+REALITY: binding-decisions pass 디자인 리뷰 4 H2·H3이 CEO 3 D1·D3·OV2와 eng 4 표를 대신함 docs/designs/left30-visual.md:234
+REALITY: numbers pass 새 숫자 없음 application/db/types.ts:101
+REALITY: deferred-asks pass 연결된 이슈 없음 TODO.md:1
+REALITY: pr-count pass 한 묶음 application/db/schema.ts:10
+
+## Decision ledger (eng 5)
+
+### R27: 공부 항목의 id
+Finding: H2, CRITICAL, 9/10, application/db/types.ts:101 `{ id: 'focus', name: '집중', hidden: false }`, reviewer: Claude
+Plan baseline: eng 4 확정 설계: focus(집중, 맨 위) 아래 work(일)·study(공부). 디자인 리뷰 4 H2: 집중 묶음 없음, 사용자 항목은 공부 아래
+Runtime evidence: 지금 폰의 사용자 항목(TOEIC 등)은 모두 parent_id = 'focus'. 항목 없는 타이머 기록도 item_id = 'focus'. 옛 업무·자기개발 답도 'focus'(v3 이전)
+Comparison grid:
+| 선택 | 현재 | A focus를 공부로 | B 새 study |
+|---|---|---|---|
+| R27 공부 id | focus(이름 집중) | focus 그대로, 이름만 공부 | 새 맨 위 study, focus의 자식·기록을 옮기고 focus 지움 |
+| 사용자 항목 | focus 아래 | 그대로 | study 아래로 옮김 |
+| 일 | (계획) focus 아래 work | 맨 위 work | 맨 위 work |
+| 옛 업무 답 | focus | slot이 업무면 work로 | slot이 업무면 work로 |
+Question D1:
+D1 — 공부를 어떤 내부 이름(id)으로 둘까요?
+Project/branch/task: refactor/architecture, 디자인 리뷰 4 H2(집중 묶음 없앰) 반영(R27).
+ELI10: 지금 폰에는 '집중'이라는 항목이 id `focus`로 있고(`application/db/types.ts:101`), TOEIC 같은 내 항목과 항목 없는 타이머 기록이 모두 이것을 가리킵니다. 이제 집중이 곧 공부이니, 이 항목의 이름만 '공부'로 바꿀지, `study`라는 새 항목을 만들고 모두 옮길지 정합니다. 사용자에게 보이는 것은 두 안이 같습니다.
+Stakes if we pick wrong: 옮기는 쪽을 고르면 이전이 커져 실수할 곳이 늘고, 이름만 바꾸는 쪽은 코드 안 id(focus)와 화면 이름(공부)이 달라 헷갈릴 수 있습니다.
+Recommendation: A because 내 항목·타이머 기록을 하나도 옮기지 않아 이전이 가장 작고, id는 화면에 보이지 않습니다.
+Note: options differ in kind, not coverage — no completeness score.
+Pros / cons: 각 선택지에 적었습니다.
+Net: 옮기지 않음(A) 대 이름이 맞는 id(B).
+<gstack-qid:plan-eng-review-study-id>
+Header: 공부 id
+Options:
+A) focus를 공부로 (recommended)
+id focus는 그대로 두고 이름만 '공부'. 내 항목·타이머 기록은 그대로. 일은 맨 위 work를 새로 넣음. 코드에 'focus = 공부' 주석. (사람: ~2시간 / CC: ~10분, 위험 낮음)
+✅ 내 항목과 기록을 옮기지 않아 이전이 가장 작고 안전합니다.
+✅ 옛 버튼·지난번 칩(timer_last)도 그대로 맞습니다.
+❌ 코드에서 focus가 공부라는 것을 기억해야 합니다.
+B) 새 study로 옮김
+맨 위 study를 새로 넣고 focus의 자식 항목·기록·목표·지난번 칩을 모두 study로 옮긴 뒤 focus를 지움. (사람: ~5시간 / CC: ~30분, 위험 중간)
+✅ id와 화면 이름이 같아 코드를 읽기 쉽습니다.
+✅ 옛 '집중' 흔적이 데이터에 남지 않습니다.
+❌ 옮길 것이 많아 이전 실패 위험과 테스트가 늘어납니다.
+
+State: approved
+Actual answer: A) focus를 공부로 (recommended) (eng 5 D1, 2026-11-23)
+Accepted scope: 기본 항목 id focus는 그대로 두고 이름을 '공부'로 바꾼다(맨 위). 사용자 항목·항목 없는 타이머 기록·지난번 칩은 옮기지 않는다. 일은 맨 위 work로 새로 넣는다. db/types.ts에 'focus = 공부(옛 이름 집중)' 주석. eng 4 확정 설계의 study 항목은 만들지 않는다.
+History: none
+
+### 확정 설계 (eng 5, eng 4 표를 대신함)
+
+| id | 부모 | 이름 | 알림 답 7칸 | 옛 카테고리에서(F2) | 타이머 |
+|---|---|---|---|---|---|
+| work | - | 일 | 1 | work(업무) | - |
+| focus | - | **공부**(옛 이름 집중, R27) | 2 | self_dev(자기개발) | 늘 이것 또는 그 아래 항목(H2) |
+| exercise | - | 운동 | 3 | exercise | - |
+| meal | - | 식사 | 4 | - | - |
+| move | - | 이동 | 5 | - | - |
+| rest | - | 쉼(옛 휴식 이름 바꿈, 숨김 풂) | 6 | rest, sleep | - |
+| other | - | 기타 | 7 | relationship | - |
+| (사용자) | focus | TOEIC 등 | - | - | 칩 |
+
+- 맨 위 항목이 일곱이고 묶음은 없다. 홈 합계·시간표 root = `COALESCE(parent_id, id)`(지금 코드 그대로): 일과 공부는 다른 줄, TOEIC은 공부 줄.
+- 옛 알림 버튼 값(F2): `work` → work, `self_dev` → focus, `rest`·`sleep` → rest, `relationship` → other, `exercise` → exercise.
+- v5 이전(eng 4의 6단계를 고침):
+  1. 이름 비키기: focus 아래 사용자 항목 중 이름이 `공부`·`일`인 것을 자기 id로 이름 바꿈(focus 아래 이름 유일).
+  2. 기본 항목 `work`·`meal`·`move`(맨 위)를 넣는다. focus 이름 → 공부, rest 이름 → 쉼·숨김 풂.
+  3. 비킨 사용자 `공부`의 entry·plan_v3·`timer_last`는 focus로, 사용자 `일`의 것은 work로 옮기고 그 항목을 지운다(OV4).
+  4. 옛 slot이 업무인 칸의 `focus` 답(타이머 아님)은 work로 `UPDATE`. 자기개발 칸은 focus 그대로(=공부).
+  5. sleep → rest, relationship → other로 entry·plan_v3를 옮기고 두 항목을 지운다.
+  6. slot·sync_queue는 건드리지 않는다. v3는 얼린 목록을 쓴다.
+- 시작 시트: 칩 = `recentItems(db, 'focus', now)`(공부 아래 내 항목, 30일·최근 6, 지금 코드), 비우면 focus. 새 항목은 focus 아래. eng 4 Section 1의 2번(`timerChips`)과 T17은 필요 없음.
+- 목표(T9): 추가 칩 = focus + focus 아래 항목(H3). R20 가까운 줄 하나는 그대로(공부 줄 = 공부 + 따로 목표 줄이 없는 공부 아래 항목). 일·운동 등 목표 없음.
+- 알림 문구: 공부 "방금도 공부하셨나요?", 일 "방금도 일하셨나요?". 사용자 항목은 기본 문구 + 버튼 이름(eng 4 그대로).
+- 바뀌는 앞 결정: CEO 3 D1(타이머 집중·기타)·D3(집중 묶음)·OV2(기타 칩) → H2·R27. eng 4 확정 설계 표·v5 1~5단계·T17 → 이 절. 맨 위 일은 eng 4의 "focus 아래 work"를 대신함.
+
+### Section 1~4 (바뀐 부분만, 나머지는 eng 4 그대로)
+- **Section 1 아키텍처**: No new issues. 표가 작아지고(focus 아래 기본 자식 없음) wipe 규칙은 eng 4 발견 2 그대로(기본 id 아닌 것만 지움).
+- **Section 2 코드 품질**: 1. [INFORMATIONAL] (confidence: 8/10) `application/components/timer/TimerStartSheet.tsx:32` `const FOCUS = 'focus'; // 시작 시트의 카테고리는 늘 집중(CEO 리뷰 2)` — 주석이 낡는다. "focus = 공부" 한 곳(`db/types.ts`)에 상수를 두고 가져다 쓴다. 승인된 R27의 구현이라 질문 없음.
+- **Section 3 테스트**: eng 4 그림에서 바뀌는 줄: v5 "업무 → work(맨 위), 자기개발은 focus 그대로", "사용자 공부·일 합침(옮길 곳이 다름)", "focus 이름이 공부", 시작 시트 칩은 `recentItems`에 테스트가 없어 `record/items.test.ts`를 새로 두고 1개(공부 아래만·30일·최근 6, eng 4 계획의 3개를 1개로). 새 GAP 2: 사용자 `일`이 work로 합쳐짐, 홈 합계에서 일과 공부가 다른 줄.
+- **Section 4 성능**: No issues found.
+
+### Implementation Tasks (eng 5)
+- T7'·T16: 위 표와 6단계로 고침(eng 4 목록의 같은 작업).
+- T17: 없앰(지금 시작 시트 칩이 이미 맞음). 화면 순서·모양은 디자인 리뷰 4 T21.
+- T9: 목표 칩 H3.
+
+### R28: 공부 아래 사용자 항목 '일'
+Finding: 외부 검토 Codex 1·Claude 5, HIGH, 8/10, application/components/timer/TimerStartSheet.tsx:103 `itemId: prefs.itemId ?? FOCUS,`, reviewer: Codex·Claude
+Plan baseline: eng 5 v5 3단계(사용자 '일' → 맨 위 work로 합침), OV4(같은 이름 합침). H2: 타이머는 늘 공부
+Runtime evidence: 새 기본 항목이 모두 맨 위라 공부 아래 '일'과 이름 유일 인덱스가 부딪히지 않는다(IFNULL(parent_id,'') 다름). 합치면 진행 중 타이머·지난번 칩이 work(공부 밖)를 가리킨다
+Comparison grid:
+| 선택 | 현재(eng 5) | A 그대로 둠 | B work로 합침 |
+|---|---|---|---|
+| R28 사용자 '일' | work로 합침 | 공부 아래 그대로(과목 이름이 '일'일 뿐) | 기록은 work로, 진행 중 타이머·지난번 칩은 focus로 |
+| 사용자 '공부' | focus로 합침 | focus로 합침(그대로) | focus로 합침(그대로) |
+| R27 | approved A | approved A | approved A |
+Question D2:
+D2 — 공부 아래에 사용자가 만든 '일' 항목이 있으면 어떻게 할까요?
+Project/branch/task: refactor/architecture, 외부 검토가 짚은 v5 이전 3단계(R28).
+ELI10: eng 5는 사용자 '일'을 새 맨 위 항목 '일'로 합치기로 적었습니다. 그런데 이제 새 항목은 모두 맨 위라 공부 아래 '일'과 데이터가 부딪히지 않습니다. 합치면 타이머가 공부 밖의 '일'을 가리키게 되어, 시작 시트의 기본값(`application/components/timer/TimerStartSheet.tsx:103`)이 '타이머는 늘 공부'(H2)를 어깁니다.
+Stakes if we pick wrong: 다음 타이머가 공부가 아닌 '일'로 기록되거나, 반대로 알림 답 '일'과 공부 아래 '일'이 두 줄로 보입니다.
+Recommendation: A because 부딪히는 데이터가 없어 옮길 필요가 없고, 타이머가 늘 공부 아래에 머뭅니다.
+Note: options differ in kind, not coverage — no completeness score.
+Pros / cons: 각 선택지에 적었습니다.
+Net: 손대지 않음(A) 대 이름이 같은 것을 하나로(B).
+<gstack-qid:plan-eng-review-user-work-item>
+Header: 사용자 '일'
+Options:
+A) 그대로 둠 (recommended)
+공부 아래 '일'은 과목 이름일 뿐이라 그대로. 사용자 '공부'만 공부(focus)로 합침. (사람: ~30분 / CC: ~5분, 위험 낮음)
+✅ 옮길 것이 줄어 이전이 더 작아집니다.
+✅ 타이머·지난번 칩이 늘 공부 아래에 남습니다.
+❌ 시간표에 맨 위 '일'과 공부 아래 '일'이 같은 이름으로 보일 수 있습니다.
+B) work로 합침
+기록은 맨 위 work로 옮기고, 진행 중 타이머와 지난번 칩은 focus로 바꾼 뒤 항목을 지움. (사람: ~2시간 / CC: ~10분, 위험 중간)
+✅ '일'이라는 이름이 앱에 하나만 남습니다.
+✅ 알림 답 '일'과 지난 타이머 '일'이 한 줄로 모입니다.
+❌ 지난 타이머 시간이 공부에서 빠져 일로 옮겨집니다.
+
+State: approved
+Actual answer: B) work로 합침 (eng 5 D2, 2026-11-24)
+Accepted scope: v5에서 focus 아래 사용자 항목 '일'이 있으면 그 기록(지운 것 포함)·plan_v3를 맨 위 work로 옮긴다. 진행 중 타이머가 그 항목이면 focus로, setting timer_last.itemId가 그 항목이면 focus로 바꾼다(H2 타이머는 늘 공부). 그 뒤 항목을 지운다. 사용자 '공부'는 focus로 합친다(OV4). 테스트: 사용자 '일'의 끝난 기록은 work 합계, 진행 중 타이머·지난번 칩은 focus.
+History: none
+
+### R29: T9 전까지 옛 목표의 홈 줄
+Finding: 외부 검토 Codex 3·Claude 4, HIGH, 8/10, application/record/planVsActual.ts:46 `const item = CATEGORY_ITEM[l.category];`, reviewer: Codex·Claude
+Plan baseline: H3: 목표는 공부·과목만(T9). eng 4: 옛 목표는 F2 항목의 root로 더함. R23: 할 일 블록은 T9 전까지 옛 6칸
+Runtime evidence: 홈 막대 목표는 옛 plan 표와 할 일 블록의 옛 카테고리로 만든다(planVsActual.ts:45~47, todoLogic.ts:265~274). F2를 그대로 쓰면 업무 목표가 '일' 줄로, 운동·휴식 목표도 줄로 나온다
+Comparison grid:
+| 선택 | 현재 | A 업무·자기개발만 공부로 | B F2 그대로 |
+|---|---|---|---|
+| R29 옛 목표의 홈 줄(T9 전) | 업무·자기개발 → 집중 줄 | 업무·자기개발 → 공부 줄, 나머지 옛 목표는 홈 막대에 그리지 않음 | 업무 → 일, 자기개발 → 공부, 운동·휴식 등 그대로 줄 |
+| 실제 기록 | root | root(일·공부 따로) | root |
+| T9 뒤 | - | 목표는 공부·과목만(H3) | 같음 |
+| R27·R28 | approved | approved | approved |
+Question D3:
+D3 — 할 일 화면 작업(T9) 전까지, 옛 목표(업무 6시간 같은)는 홈 막대에 어떻게 보일까요?
+Project/branch/task: refactor/architecture, 외부 검토가 짚은 옛 목표와 H3(목표는 공부만)의 충돌(R29).
+ELI10: 지금 홈 '오늘 지금까지' 막대의 목표는 옛 계획 시트와 할 일 블록에서 옵니다(`application/record/planVsActual.ts:46`). 이 둘은 T9에서 새 목표 줄로 바뀌는데, 그 전까지 옛 '업무 6시간' 목표를 어느 줄에 그릴지 정해야 합니다. 디자인 리뷰 4에서 목표는 공부·과목만 두기로 했습니다(H3).
+Stakes if we pick wrong: T9 전까지 홈에 '일 0시간 / 목표 6시간'처럼 곧 없어질 줄이 보이거나, 공부 목표가 실제와 어긋납니다.
+Recommendation: A because 지금도 업무·자기개발 목표가 한 줄(집중)로 모이고 있어 그 줄 이름만 공부로 바뀌며, H3와도 맞습니다.
+Note: options differ in kind, not coverage — no completeness score.
+Pros / cons: 각 선택지에 적었습니다.
+Net: H3에 맞춤(A) 대 옛 칸 이름 그대로(B).
+<gstack-qid:plan-eng-review-old-goals>
+Header: 옛 목표
+Options:
+A) 업무·자기개발만 공부 줄로 (recommended)
+옛 업무·자기개발 목표와 블록은 공부 줄 목표로 더함. 운동·휴식·관계·수면 목표는 T9 전까지 홈 막대에 그리지 않음(데이터는 그대로). (사람: ~1시간 / CC: ~5분, 위험 낮음)
+✅ 지금 화면(업무+자기개발 = 한 줄)과 같아 갑자기 바뀌는 것이 없습니다.
+✅ 목표는 공부만이라는 H3와 맞습니다.
+❌ 운동 목표를 세워 둔 날은 T9 전까지 홈에서 그 줄이 사라집니다.
+B) F2 대응표 그대로
+업무 → 일, 자기개발 → 공부, 운동·쉼 등은 그 줄. (사람: ~30분 / CC: ~5분, 위험 낮음)
+✅ 세워 둔 옛 목표가 모두 홈에 그대로 보입니다.
+✅ 쓰기용 대응표 하나를 그대로 써서 규칙이 하나입니다.
+❌ T9 뒤에는 없어질 '일'·'운동' 목표 줄이 그 사이에만 생깁니다.
+
+State: approved
+Actual answer: A) 업무·자기개발만 공부 줄로 (recommended) (eng 5 D3, 2026-11-24)
+Accepted scope: T9 전까지 홈 막대의 목표는 옛 plan·할 일 블록 중 업무·자기개발만 공부(focus) 줄 목표로 더한다. 운동·휴식·관계·수면 목표는 홈 막대에 그리지 않는다(데이터는 그대로). 쓰기용 F2 대응표와 홈 목표용 대응표를 따로 둔다. 실제 기록은 root 그대로(일·공부 따로). T9 뒤에는 H3(목표는 공부·과목만).
+History: none
+
+### v5 이전 (eng 5 외부 검토 뒤 최종, 위 6단계를 대신함)
+1. 기본 항목 `work`·`meal`·`move`(맨 위)를 넣는다. focus 이름 → 공부, rest 이름 → 쉼·숨김 풂. 새 항목이 모두 맨 위라 공부 아래 이름과 부딪히지 않으므로 "이름 비키기"는 하지 않는다(Codex 4 정정).
+2. focus 아래 사용자 `공부`: entry(지운 것 포함)·plan_v3·`timer_last`를 focus로 옮기고 지운다. plan_v3에 같은 날 두 줄이 되면 분을 더하고 앞 position(eng 4 규칙 다시 적음).
+3. focus 아래 사용자 `일`(R28): entry(지운 것 포함)·plan_v3는 work로, 진행 중 타이머와 `timer_last`는 focus로 옮기고 지운다.
+4. 옛 slot이 업무인 칸의 focus 답(타이머 아님)은 work로 `UPDATE`.
+5. sleep → rest, relationship → other로 entry(지운 것 포함)·plan_v3를 옮기고 두 항목을 지운다.
+6. slot·sync_queue는 건드리지 않는다. **v3는 얼린 목록 둘(`V3_ITEMS`, `V3_CATEGORY_ITEM`)을 쓴다**(eng 4 발견 1, Claude 1 다시 적음).
+
+### 외부 검토 뒤 고칠 곳 (질문 없이, 승인된 결정의 구현)
+- 쓰기 길의 `CATEGORY_ITEM`(F2) 교체: `record/entries.ts:67`(R17로 slot 쓰기가 없어지며 Answer의 itemId로 바뀜), `notifications/continueTask.ts:32`(옛 `continue` 값 → F2), `scheduler/scheduler.ts:162`(`continue: cont` → `item`, R19). (Claude 2)
+- 홈 줄: `record/planVsActual.ts:25` `ITEM_ORDER`를 `SYSTEM_ITEMS`의 맨 위 순서(일·공부·운동·식사·이동·쉼·기타)로. `record/categoryStyle.ts`의 `ITEM_COLOR`는 P3(카테고리 색 없음)에 따라 쓰지 않게 정리(T20). 옛 목표는 R29. (Claude 3·4, Codex 3)
+- 아침 제안: eng 4 R17 범위 그대로(entry에서 R11 규칙). (Claude 6)
+- "집중" 글자: `components/timer/TimerHome.tsx:75,99`, `TimerEndSheet.tsx:33`, `notifications/ongoingTask.ts:24`의 `?? '집중'` → `'공부'`, `TimerStartSheet.tsx:38,159`의 "무엇에 집중할까요" → 제목 "공부"(H2), `record/timerHome.ts:130` 주석. 기본 이름은 `db/types.ts`의 focus 항목 이름 하나에서 가져온다. (Claude 7)
+- 알림 버튼의 항목 id가 지워졌을 때(v5에서 지운 sleep·relationship·사용자 공부/일, 탈퇴 뒤 사용자 항목): sleep·relationship은 F2, v5에서 합친 사용자 항목은 합친 곳(공부 → focus, 일 → work), 그 밖에 DB에 없는 id는 저장하지 않고 알림을 남긴다(경고 기록). (Codex 2, Claude 8)
+
+### Outside Voice (eng 5, 2026-11-24)
+- Codex(gpt-6-astra): completed, 지적 4개(High 3, Medium 1). 코드 읽기가 정책에 막혀 계획 글만 봄. 1 → R28. 2 → 위 마지막 줄. 3 → R29. 4 → 정정(이름 비키기 없앰).
+- Claude 에이전트(Plan): completed, 지적 8개(Critical 1, High 3, Medium 3, Low 1). 1 → eng 4 발견 1 다시 적음. 2·3·6·7·8 → 위 "고칠 곳". 4 → R29. 5 → v5 2·3·5단계(지운 기록, plan_v3 합침, 진행 중 타이머 R28).
+- 겹친 지적: 옛 목표(Codex 3·Claude 4), 사용자 '일'과 타이머(Codex 1·Claude 5), 지운 id 알림(Codex 2·Claude 8).
+
+Approval readiness: PASS — R27 D1 A, R28 D2 B, R29 D3 A. 그 밖의 고침은 H2·H3·R17·R19·F2·OV4 등 승인된 결정의 구현. 질문 없이 들어간 새 동작 없음.
+
+### Completion summary (eng 5)
+- Step 0: Scope Challenge — scope accepted as-is
+- Reality rows: 7/7 applicable rows emitted, 0 unverified premises
+- Architecture Review: 0 new issues found
+- Code Quality Review: 1 issue found
+- Test Review: diagram 변경 줄만, 2 gaps identified
+- Performance Review: 0 issues found
+- NOT in scope: eng 4 그대로
+- What already exists: 시작 시트 칩·기본값(위 Scope Challenge)
+- TODOS.md updates: 0 items proposed to user
+- Failure modes: 0 critical gaps flagged
+- Unresolved decisions: 0 in this review
+- Outside voice: Codex completed(계획 글만), Claude 에이전트 completed
+- Parallelization: Sequential implementation, no parallelization opportunity
+- Lake Score: N/A(점수 매긴 답 0)
+
 ## GSTACK REVIEW REPORT
 
 | Review | Trigger | Why | Runs | Status | Findings |
 |--------|---------|-----|------|--------|----------|
-| CEO Review | `/plan-ceo-review` | Scope & strategy | 3 | CLEAR | 3회(11-22 알림 답 카테고리): mode: HOLD_SCOPE, 0 critical gaps |
-| Outside Review | codex (plan-review, eng 4) + Claude 에이전트(같은 하네스) | Independent 2nd opinion | 4 | completed | eng 4: Codex 5 findings, Claude(native) 10 findings, 모두 처리(R24·R25·R26, 사실 정정). 이전 CEO 3: 15개 처리 |
-| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 4 | ISSUES OPEN | 4회(11-23): 36 issues, 0 critical gaps. 모두 구현 계획에 넣음, 결정 12개 모두 답 있음. 3회(T9)의 R15 조사 1개는 테스터 뒤 |
-| Design Review | `/plan-design-review` | UI/UX gaps | 2 | ISSUES OPEN | 2회(11-18): score: 3/10 → 7/10, 21 decisions. 7칸 배치·새 칸 색·시작 시트 [집중\|기타]·목표 줄 이름(R20)은 아직 |
+| CEO Review | `/plan-ceo-review` | Scope & strategy | 3 | CLEAR (2026-11-22) | mode: HOLD_SCOPE, 0 critical gaps. D1·D3·OV2는 디자인 리뷰 4 H2와 eng 5로 바뀜 |
+| Outside Review | codex(gpt-6-astra) + Claude 에이전트 | Independent 2nd opinion | 6 | completed (2026-11-24) | eng 5: Codex 4, Claude(native) 8, 모두 처리(R28·R29·정정). 이전 eng 4·design 4 처리 |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 5 | ISSUES OPEN (2026-11-24) | 5회(T19): 3 issues, 0 critical gaps, 결정 3개 모두 답 있음. 지적은 모두 구현 계획에 들어감 |
+| Design Review | `/plan-design-review` | UI/UX gaps | 4 | CLEAR (2026-11-23) | score: 3/10 → 8/10, 12 decisions |
 | DX Review | `/plan-devex-review` | Developer experience gaps | 0 | — | — |
 
-- **OUTSIDE COVERAGE:** codex(gpt-6-astra), plan-review(eng 4), completed, 지적 5개 처리. 코드 실행이 막혀 계획 글(30KB에서 잘림)만 봤다. Claude 에이전트(Plan)는 외부가 아닌 native 검토, completed, 지적 10개 처리. 이전 단계: CEO 3 codex completed, 디자인 리뷰 2 codex unavailable.
-- **CROSS-MODEL:** 겹친 것은 v5 이전 순서와 측정. Claude만 정한 끝이 지난 타이머 뒤 답 유실(임시 테스트로 확인), 후보 규칙의 경계·상한, 옛 목표 두 줄을 찾았고, Codex만 버튼 등록 실패를 찾았다.
-- **VERDICT:** CEO CLEARED. Eng는 지적이 모두 계획에 들어갔고 남은 결정이 없어 구현할 수 있다(기록상 상태는 issues_open = 구현할 일 36개). 화면(7칸·시작 시트)은 구현 전 `/plan-design-review`. eng review required는 이번 리뷰로 채움.
+- **OUTSIDE COVERAGE:** codex(gpt-6-astra), plan-review(eng 5), completed, 4 findings, 코드 실행이 막혀 계획 글만 봄. Claude 에이전트(Plan)는 native, completed, 8 findings.
+- **CROSS-MODEL:** 겹친 것은 옛 목표 줄, 사용자 '일'과 타이머, 지운 id를 가리키는 알림. Claude만 v3 대응표 얼리기·홈 줄 순서·'집중' 글자를, Codex만 이름 비키기의 불필요함을 짚었다.
+- **VERDICT:** CEO + DESIGN CLEARED. Eng는 남은 결정 없이 구현 계획이 갖춰짐(기록상 issues_open = 구현할 일). 구현 순서: T7' → T16 → T15·T20 → T21 → T18 → T9.
 
-**UNRESOLVED DECISIONS:**
-- + 3 unresolved from prior reviews
+NO UNRESOLVED DECISIONS
