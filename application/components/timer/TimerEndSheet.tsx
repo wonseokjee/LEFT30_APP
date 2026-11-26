@@ -81,7 +81,7 @@ export default function TimerEndSheet({ entryId }: { entryId: string }) {
           </TouchableOpacity>
           <TouchableOpacity
             style={sheet.secondary}
-            onPress={() => act(() => stopTimer(db, Date.now(), planned))}
+            onPress={() => act(() => stopTimer(db, Date.now(), planned, { entryId: r.entry.id, plannedEnd: planned }))}
             accessibilityLabel='여기서 끝'
           >
             <Text style={sheet.text} maxFontSizeMultiplier={MAX_SCALE}>

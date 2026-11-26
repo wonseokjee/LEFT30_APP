@@ -20,6 +20,7 @@ import {
   TIMER_ANSWER_MS,
   type PomodoroCfg,
 } from './timerLogic';
+import { msIn, restSpans, studySpans } from './timeline';
 
 const MIN = 60_000;
 const T0 = Date.parse('2026-11-20T01:00:00.000Z'); // 10:00 KST
@@ -199,5 +200,48 @@ describe('앱을 열 때 정리', () => {
     await startTimer(db, { kind: 'timer', itemId: 'focus', now: at(0), tz, minutes: 30 });
     await pauseTimer(db, at(5));
     expect(await settleTimer(db, at(300))).toEqual({ endSheet: null, ended: false });
+  });
+});
+
+describe('eng 6: 늦은 연장·끝 뒤 일시정지·정지 확인', () => {
+  const toRow = (r: NonNullable<Awaited<ReturnType<typeof readRunning>>>) => ({ ...r.entry, pauses: r.pauses, pomodoro: r.pomodoro });
+
+  it('(R31) 끝난 뒤 늦게 [30분 더]: 그 사이는 닫힌 멈춤, 집중은 정한 끝 값에서 이어지고 휴식에 들어간다', async () => {
+    const db = await setup();
+    await startTimer(db, { kind: 'timer', itemId: 'focus', now: at(0), tz, minutes: 60 });
+    await extendTimer(db, at(70));
+    const r = (await readRunning(db))!;
+    expect(r.pauses).toEqual([{ entry_id: r.entry.id, start_at: at(60), end_at: at(70) }]);
+    expect(r.entry.planned_end_at).toBe(at(100));
+    const sp = studySpans(toRow(r), at(70));
+    expect(msIn(sp.focus)).toBe(60 * MIN);
+    expect(msIn(restSpans(sp, false))).toBe(10 * MIN);
+  });
+
+  it('(R31) 끝 전에 [30분 더]는 멈춤을 넣지 않는다', async () => {
+    const db = await setup();
+    await startTimer(db, { kind: 'timer', itemId: 'focus', now: at(0), tz, minutes: 60 });
+    await extendTimer(db, at(50));
+    expect((await readRunning(db))!.pauses).toEqual([]);
+  });
+
+  it('(정정 1) 정한 끝이 지난 뒤 [일시정지]는 거절한다', async () => {
+    const db = await setup();
+    await startTimer(db, { kind: 'timer', itemId: 'focus', now: at(0), tz, minutes: 30 });
+    expect(await pauseTimer(db, at(31))).toBe(false);
+    expect(await pauseTimer(db, at(29))).toBe(true);
+  });
+
+  it('(R32) 연장이 먼저 커밋되면 옛 끝으로 정리하지 않고, 다른 세션도 닫지 않는다', async () => {
+    const db = await setup();
+    await startTimer(db, { kind: 'timer', itemId: 'focus', now: at(0), tz, minutes: 30 });
+    const old = (await readRunning(db))!;
+    await extendTimer(db, at(55));
+    expect(await stopTimer(db, at(61), at(30), { entryId: old.entry.id, plannedEnd: at(30) })).toBeNull();
+    expect((await readRunning(db))!.entry.end_at).toBeNull();
+    await stopTimer(db, at(62));
+    await startTimer(db, { kind: 'stopwatch', itemId: 'focus', now: at(63), tz });
+    expect(await stopTimer(db, at(64), at(30), { entryId: old.entry.id, plannedEnd: at(85) })).toBeNull();
+    expect((await readRunning(db))!.entry.how).toBe('stopwatch');
   });
 });

@@ -33,6 +33,7 @@ export type TimelineEntry = {
   how: EntryHow;
   start_at: number;
   end_at: number | null;
+  planned_end_at: number | null; // 타이머·뽀모도로의 정한 끝(eng 6)
   pauses: Pick<PauseRow, 'start_at' | 'end_at'>[];
   pomodoro: PomodoroCfg | null;
 };
@@ -72,25 +73,79 @@ function activeToWall(start: number, pauses: Span[], offset: number): number {
   return wall;
 }
 
-// 한 세션의 조각들(벽시계 시각). 5분 이상 멈춤에서 끊고, 옅은 구간을 붙인다.
-export function sessionPieces(e: TimelineEntry, now: number): { span: Span; soft: Span[] }[] {
-  const end = e.end_at ?? now;
+/*
+ * 한 세션의 집중·멈춤·뽀모도로 휴식을 벽시계 구간으로(eng 6 R30). 큰 숫자·바닥 줄·정지 줄·홈 막대·고정 알림·
+ * 시간표가 모두 이것 하나를 쓴다.
+ *
+ *   start ──집중──┬─멈춤─┬──집중──┬─뽀모도로 휴식─┬─집중── end
+ *   end   = min(끝 또는 지금, 정한 끝). 정한 끝은 열린 멈춤이면 멈춘 만큼 뒤로(재개할 때 미는 것과 같다, 정정 1).
+ *           정한 끝이 없으면(스톱워치·알림 답) 상한 없음(정정 7). 끝에 닿은 뒤 시간은 어디에도 넣지 않는다.
+ *   focus = [start, end] − 멈춤 − 뽀모도로 휴식. 멈춤과 휴식은 겹칠 수 있다(휴식 중 멈춤).
+ */
+export type StudyInput = Pick<TimelineEntry, 'start_at' | 'end_at' | 'planned_end_at' | 'pauses' | 'pomodoro'>;
+export type StudySpans = { end: number; focus: Span[]; pauses: Span[]; breaks: Span[] };
+
+export function studySpans(e: StudyInput, now: number): StudySpans {
+  const open = e.end_at === null ? e.pauses.find((p) => p.end_at === null) : undefined;
+  const cap =
+    e.planned_end_at === null || e.planned_end_at === undefined
+      ? Infinity
+      : e.planned_end_at + (open ? Math.max(0, now - open.start_at) : 0);
+  const end = Math.max(e.start_at, Math.min(e.end_at ?? now, cap));
   const pauses = e.pauses
-    .map((p): Span => [p.start_at, p.end_at ?? Infinity])
+    .map((p): Span => [Math.max(p.start_at, e.start_at), Math.min(p.end_at ?? now, end)])
+    .filter(([a, b]) => b > a)
     .sort((a, b) => a[0] - b[0]);
-  const cuts = pauses.filter(([s, t]) => t - s >= GAP_MIN_MS);
-  const soft = pauses.filter(([s, t]) => t - s >= SOFT_MIN_MS && t - s < GAP_MIN_MS);
-  if (e.how === 'pomodoro' && e.pomodoro) {
-    const closed = pauses.map(([s, t]): Span => [s, Math.min(t, end)]);
-    const focus = e.pomodoro.focus_min * MINUTE_MS;
+  const breaks: Span[] = [];
+  if (e.pomodoro) {
+    const focusMs = e.pomodoro.focus_min * MINUTE_MS;
+    const cycle = cycleMs(e.pomodoro);
     for (let i = 0; i < e.pomodoro.rounds; i++) {
-      const s = activeToWall(e.start_at, closed, i * cycleMs(e.pomodoro) + focus);
-      const t = activeToWall(e.start_at, closed, (i + 1) * cycleMs(e.pomodoro));
-      if (s >= end) break;
-      soft.push([s, Math.min(t, end)]);
+      const a = activeToWall(e.start_at, pauses, i * cycle + focusMs);
+      const b = activeToWall(e.start_at, pauses, (i + 1) * cycle);
+      if (a >= end) break;
+      breaks.push([a, Math.min(b, end)]);
     }
   }
-  return emptyParts([e.start_at, end], cuts).map((span) => ({
+  return { end, focus: emptyParts([e.start_at, end], [...pauses, ...breaks]), pauses, breaks };
+}
+
+// 휴식 = 멈춤 ∪ 뽀모도로 휴식(겹침 없이). 끝난 세션은 마지막 집중 뒤 휴식을 뺀다(S7·S10: 휴식 = 공부와 공부 사이).
+export function restSpans(sp: StudySpans, ended: boolean): Span[] {
+  let rest = mergeSpans([...sp.pauses, ...sp.breaks]);
+  if (ended) {
+    const lastFocus = sp.focus.length > 0 ? sp.focus[sp.focus.length - 1][1] : -Infinity;
+    rest = rest.map(([a, b]): Span => [a, Math.min(b, lastFocus)]).filter(([a, b]) => b > a);
+  }
+  return rest;
+}
+
+export function mergeSpans(spans: Span[]): Span[] {
+  const out: Span[] = [];
+  for (const [a, b] of [...spans].sort((x, y) => x[0] - y[0])) {
+    const last = out[out.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
+  }
+  return out;
+}
+
+// 구간들 중 [day) 안의 길이 합(밀리초).
+export function msIn(spans: Span[], day: Span = [-Infinity, Infinity]): number {
+  return spans.reduce((sum, [a, b]) => sum + Math.max(0, Math.min(b, day[1]) - Math.max(a, day[0])), 0);
+}
+
+// 한 세션의 조각들(벽시계 시각). 5분 이상 멈춤에서 끊고, 옅은 구간(1~5분 멈춤, 뽀모도로 휴식)을 붙인다.
+export function sessionPieces(e: TimelineEntry, now: number): { span: Span; soft: Span[] }[] {
+  const sp = studySpans(e, now);
+  const open = e.end_at === null && e.pauses.some((p) => p.end_at === null);
+  // 지금 멈춤 중인 구간은 길이와 상관없이 틈(멈춘 시각까지만 그린다).
+  const cuts = sp.pauses.filter(([s, t], i) => t - s >= GAP_MIN_MS || (open && i === sp.pauses.length - 1 && t === sp.end));
+  const soft = [
+    ...sp.pauses.filter(([s, t]) => t - s >= SOFT_MIN_MS && t - s < GAP_MIN_MS && !cuts.some((c) => c[0] === s)),
+    ...sp.breaks,
+  ];
+  return emptyParts([e.start_at, sp.end], cuts).map((span) => ({
     span,
     soft: soft
       .map(([s, t]): Span => [Math.max(s, span[0]), Math.min(t, span[1])])
@@ -159,13 +214,9 @@ export function buildColumn(p: {
   return { blocks: out, plans };
 }
 
-// 그날 [day) 안에서 실제로 흐른 분(멈춘 시간은 길이와 상관없이 뺌, 뽀모도로 휴식은 포함: BREAK A·PAUSE).
+// 그날 [day) 안의 집중 분(멈춤·뽀모도로 휴식 뺌, CEO 4 S3). 알림 답은 그 길이 그대로. 진행 중은 지금까지.
 export function activeMinutesIn(e: TimelineEntry, day: Span, now: number): number {
-  const end = Math.min(e.end_at ?? now, day[1]);
-  const start = Math.max(e.start_at, day[0]);
-  if (end <= start) return 0;
-  const pauses = e.pauses.map((x): Span => [x.start_at, x.end_at ?? Infinity]);
-  return emptyParts([start, end], pauses).reduce((sum, [s, t]) => sum + (t - s), 0) / MINUTE_MS;
+  return msIn(studySpans(e, now).focus, day) / MINUTE_MS;
 }
 
 // 누른 자리(그날 0시부터 분)에 있는 블록. 없으면 null(빈 곳).
@@ -185,12 +236,13 @@ type EntryJoin = {
   how: EntryHow;
   start_at: number;
   end_at: number | null;
+  planned_end_at: number | null;
 };
 
 // [from, to)와 겹치는 지우지 않은 기록과 그 멈춤·뽀모도로 설정.
 export async function loadTimelineEntries(db: Db, from: number, to: number): Promise<TimelineEntry[]> {
   const rows = await db.all<EntryJoin>(
-    `SELECT e.id, e.item_id, COALESCE(i.parent_id, i.id) AS root_id, i.name, e.how, e.start_at, e.end_at
+    `SELECT e.id, e.item_id, COALESCE(i.parent_id, i.id) AS root_id, i.name, e.how, e.start_at, e.end_at, e.planned_end_at
      FROM entry e JOIN item i ON i.id = e.item_id
      WHERE e.deleted = 0 AND e.start_at < ? AND (e.end_at IS NULL OR e.end_at > ?)
      ORDER BY e.start_at`,

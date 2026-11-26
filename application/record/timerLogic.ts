@@ -113,6 +113,8 @@ export async function pauseTimer(db: Db, now: number): Promise<boolean> {
   return db.transaction(async (tx) => {
     const r = await readRunning(tx);
     if (!r || openPause(r)) return false;
+    // 정한 끝이 지난 세션(끝 시트를 기다리는 중)은 멈추지 않는다(eng 6 정정 1).
+    if (r.entry.planned_end_at !== null && now >= r.entry.planned_end_at) return false;
     await tx.run('INSERT INTO pause (entry_id, start_at, end_at) VALUES (?, ?, NULL)', [r.entry.id, now]);
     await tx.run('UPDATE entry SET updated_at = ? WHERE id = ?', [now, r.entry.id]);
     return true;
@@ -146,14 +148,18 @@ export type Stopped = {
  * 정지. 일시정지 중이면 멈춘 시각에 끝낸다(멈춘 꼬리를 남기지 않음). 뽀모도로는 마지막 바퀴 끝을 넘지 않는다.
  * at을 주면 그 시각에 끝낸다(타이머 끝 시트 [여기서 끝]은 정한 끝 시각).
  */
-export async function stopTimer(db: Db, now: number, at?: number): Promise<Stopped | null> {
-  return db.transaction((tx) => stopIn(tx, now, at));
+// 정지할 세션의 기대값(eng 6 R32). 트랜잭션 안에서 읽은 세션의 id·정한 끝이 다르면 아무것도 하지 않는다.
+export type StopExpect = { entryId: string; plannedEnd: number | null };
+
+export async function stopTimer(db: Db, now: number, at?: number, expect?: StopExpect): Promise<Stopped | null> {
+  return db.transaction((tx) => stopIn(tx, now, at, expect));
 }
 
 // 트랜잭션 안에서 정지(알림 답 저장이 정한 끝이 지난 세션을 먼저 끝낼 때 같은 트랜잭션에서 부른다, eng 4 R24).
-export async function stopIn(tx: Db, now: number, at?: number): Promise<Stopped | null> {
+export async function stopIn(tx: Db, now: number, at?: number, expect?: StopExpect): Promise<Stopped | null> {
   const r = await readRunning(tx);
   if (!r) return null;
+  if (expect && (r.entry.id !== expect.entryId || r.entry.planned_end_at !== expect.plannedEnd)) return null;
   const open = openPause(r);
   let end = open ? open.start_at : (at ?? now);
   if (r.entry.how === 'pomodoro' && r.entry.planned_end_at !== null) end = Math.min(end, r.entry.planned_end_at);
@@ -183,11 +189,21 @@ export async function cancelStop(db: Db, s: Stopped, now: number): Promise<boole
   });
 }
 
-// 타이머 끝 시트 [30분 더]. 이미 지난 끝이면 지금부터 센다.
+/*
+ * 타이머 끝 시트 [30분 더]. 이미 지난 끝이면 지금부터 센다.
+ * 정한 끝 ~ 누른 때는 닫힌 멈춤으로 남겨 집중에서 빼고 휴식으로 센다(eng 6 R31). 큰 숫자가 뛰지 않는다.
+ */
 export async function extendTimer(db: Db, now: number, minutes = 30): Promise<boolean> {
   return db.transaction(async (tx) => {
     const r = await readRunning(tx);
     if (!r || r.entry.how !== 'timer' || r.entry.planned_end_at === null) return false;
+    if (now > r.entry.planned_end_at && !openPause(r)) {
+      await tx.run('INSERT INTO pause (entry_id, start_at, end_at) VALUES (?, ?, ?)', [
+        r.entry.id,
+        r.entry.planned_end_at,
+        now,
+      ]);
+    }
     const base = Math.max(r.entry.planned_end_at, now);
     await tx.run('UPDATE entry SET planned_end_at = ?, updated_at = ? WHERE id = ?', [
       base + minutes * MINUTE_MS,
@@ -210,8 +226,9 @@ export async function settleTimer(db: Db, now: number): Promise<{ endSheet: stri
   const planned = r.entry.planned_end_at;
   if (now < planned) return { endSheet: null, ended: false };
   if (r.entry.how === 'pomodoro' || now >= planned + TIMER_ANSWER_MS) {
-    await stopTimer(db, now, planned);
-    return { endSheet: null, ended: true };
+    // 그사이 [30분 더]나 새 세션이 커밋됐으면 끝내지 않는다(R32).
+    const stopped = await stopTimer(db, now, planned, { entryId: r.entry.id, plannedEnd: planned });
+    return { endSheet: null, ended: stopped !== null };
   }
   return { endSheet: r.entry.id, ended: false };
 }
