@@ -420,7 +420,7 @@ function SlotSheet() {
         return;
       }
       // S1-COUNT: 답한 시간대를 센다. 처음 기록할 때만(고치기는 세지 않음).
-      if (!existing) await logPingAnswered(db, sheetSlot, answer.source, now);
+      if (!existing) await logPingAnswered(db, sheetSlot, answer.source, now, itemId);
       setLastSaved({ saved: [answer], previous: [existing], label: name, memo: true });
       // 다음 칸 맥락 문구가 바뀔 수 있다. 동기화는 토스트가 닫힌 뒤(되돌리기 기회를 준 뒤) 한다.
       void rescheduleNow();

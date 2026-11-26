@@ -31,7 +31,7 @@ export async function saveContinue(
     now.getTime(),
   );
   if (saved.length === 0) return 'covered';
-  await logPingAnswered(db, slotStart, source, now);
+  await logPingAnswered(db, slotStart, source, now, itemId);
   return 'saved';
 }
 
