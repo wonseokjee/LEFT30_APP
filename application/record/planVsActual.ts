@@ -1,5 +1,5 @@
 import type { BlockRow, Category, Db, PlanRow } from '@/db/types';
-import { CATEGORY_ITEM, SYSTEM_ITEMS } from '@/db/types';
+import { ANSWER_ITEMS, GOAL_ITEM, LEGACY_ITEM_NAME, SYSTEM_ITEMS } from '@/db/types';
 import { getSetting, logEvent, setSetting } from '@/db/records';
 import { localParts } from '@/lib/localTime';
 import { uuidv4 } from '@/lib/uuid';
@@ -11,8 +11,8 @@ import { hours, planBlocksOn, planRowsOn, totalsLine } from './todoLogic';
  * 오늘(홈) 계획 대비 실제(재출시 설계 "오늘(홈) 계획 대비 실제 상태", 디자인 리뷰 D6·D10·D12, 타이머 개편 T4).
  * 목표는 총량 계획과 Todo 계획 블록 합 중 큰 값(DR-5). 실제는 오늘 기록(entry)의 분: 멈춘 시간은 빼고 뽀모도로 휴식은
  * 넣는다(BREAK A). 진행 중 기록은 지금까지. 자정을 넘는 기록은 오늘 몫만.
- * 줄은 카테고리 항목(집중·운동·기타·옛 휴식·관계·수면). 옛 계획의 업무·자기개발은 집중으로 합친다(CEO 리뷰 2 D4b).
- * 세부 항목 목표 줄은 T9에서 바꾼다.
+ * 줄은 맨 위 항목(일·공부·운동·식사·이동·쉼·기타, v5 전에는 옛 관계·수면도). 목표는 T9 전까지 옛 계획의 업무·자기개발만
+ * 공부 줄로 센다(eng 5 R29). 세부 항목 목표 줄은 T9에서 바꾼다.
  *   계획 X · 기록 X → "오늘 첫 칸을 기다리는 중" + 오늘 계획 세우기
  *   계획 O · 기록 X → 목표 막대만 연하게, "첫 기록은 다음 알림에서"
  *   계획 X · 기록 O → 실제 막대만, "오늘 계획 없음 · 지금 세우기"
@@ -21,9 +21,12 @@ import { hours, planBlocksOn, planRowsOn, totalsLine } from './todoLogic';
 
 // 디자인 리뷰 D11 순서(아침 계획 요약이 쓴다)
 export const ROW_ORDER: Category[] = ['work', 'rest', 'relationship', 'exercise', 'self_dev', 'sleep'];
-// 줄 순서이자 차이가 같을 때 고르는 순서(설계서 E2 규칙을 항목으로)
-const ITEM_ORDER: string[] = ['focus', 'exercise', 'other', 'rest', 'relationship', 'sleep'];
-const ITEM_NAME = new Map<string, string>(SYSTEM_ITEMS.map((i) => [i.id, i.name]));
+// 줄 순서이자 차이가 같을 때 고르는 순서: 알림 답 7칸 순서, 그 뒤 v5 전까지 남은 옛 항목(eng 5).
+const ITEM_ORDER: string[] = [...ANSWER_ITEMS, ...Object.keys(LEGACY_ITEM_NAME)];
+const ITEM_NAME = new Map<string, string>([
+  ...SYSTEM_ITEMS.map((i): [string, string] => [i.id, i.name]),
+  ...Object.entries(LEGACY_ITEM_NAME),
+]);
 
 export type PvaRow = { item: string; name: string; target: number; actual: number }; // 분
 export type PvaState = 'empty' | 'planOnly' | 'actualOnly' | 'both';
@@ -43,7 +46,8 @@ export function buildPva(
   }
   const target = new Map<string, number>();
   for (const l of totalsLine(plan, blocks)) {
-    const item = CATEGORY_ITEM[l.category];
+    const item = GOAL_ITEM[l.category]; // T9 전: 업무·자기개발만 공부 줄 목표(R29)
+    if (!item) continue;
     target.set(item, (target.get(item) ?? 0) + l.target);
   }
   const rows = ITEM_ORDER.map((item) => ({

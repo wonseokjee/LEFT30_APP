@@ -1,7 +1,7 @@
 import { SLOT_MS } from '@/lib/localTime';
 import { uuidv7 } from '@/lib/uuid';
 import { isoToMs } from './time';
-import { CATEGORY_ITEM, SYSTEM_ITEMS, type BlockRow, type Db, type EntryRow, type SlotRow } from './types';
+import type { BlockRow, Category, Db, EntryRow, SlotRow } from './types';
 
 export type Migration = {
   version: number;
@@ -170,11 +170,32 @@ export const MIGRATIONS: Migration[] = [
   },
 ];
 
+/*
+ * v3가 만든 기본 항목과 옛 카테고리 대응(2026-11 배포 그대로 얼림, eng 4 발견 1).
+ * 이미 배포한 이전은 고치지 않으므로 db/types.ts의 지금 목록(SYSTEM_ITEMS·CATEGORY_ITEM)을 쓰지 않는다.
+ */
+export const V3_ITEMS = [
+  { id: 'focus', name: '집중', hidden: false },
+  { id: 'exercise', name: '운동', hidden: false },
+  { id: 'other', name: '기타', hidden: false },
+  { id: 'rest', name: '휴식', hidden: true },
+  { id: 'relationship', name: '관계', hidden: true },
+  { id: 'sleep', name: '수면', hidden: true },
+] as const;
+export const V3_CATEGORY_ITEM: Record<Category, (typeof V3_ITEMS)[number]['id']> = {
+  work: 'focus',
+  self_dev: 'focus',
+  exercise: 'exercise',
+  rest: 'rest',
+  relationship: 'relationship',
+  sleep: 'sleep',
+};
+
 const FOCUS_STATES_RUNNING = ['active', 'awaiting'];
 
 // v3 데이터 옮기기. 옛 계획(plan)은 옮기지 않는다(CEO 리뷰 2 "옛 계획은 무시").
 async function migrateToV3(tx: Db, now: number): Promise<void> {
-  for (const it of SYSTEM_ITEMS) {
+  for (const it of V3_ITEMS) {
     await tx.run('INSERT INTO item (id, parent_id, name, hidden, updated_at) VALUES (?, NULL, ?, ?, ?)', [
       it.id,
       it.name,
@@ -205,7 +226,7 @@ async function migrateToV3(tx: Db, now: number): Promise<void> {
     const start = isoToMs(s.slot_start);
     await insertEntry(tx, {
       id: uuidv7(start),
-      item_id: CATEGORY_ITEM[s.category],
+      item_id: V3_CATEGORY_ITEM[s.category],
       how: s.source,
       start_at: start,
       end_at: start + SLOT_MS,
@@ -220,7 +241,7 @@ async function migrateToV3(tx: Db, now: number): Promise<void> {
   if (running) {
     await insertEntry(tx, {
       id: uuidv7(runStart),
-      item_id: CATEGORY_ITEM[running.category],
+      item_id: V3_CATEGORY_ITEM[running.category],
       how: 'timer',
       start_at: runStart,
       end_at: null,

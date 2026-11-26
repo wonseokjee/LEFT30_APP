@@ -1,8 +1,8 @@
 import { openNodeDb } from '@/test/nodeDb';
 import { initDb, LocalMigrationError, migrate } from './migrate';
-import { MIGRATIONS, type Migration } from './schema';
+import { MIGRATIONS, V3_ITEMS, type Migration } from './schema';
 import { blocksBetween, saveBlock, saveSlot, wipeLocalData } from './records';
-import { SYSTEM_ITEMS, type BlockRow, type SlotRow } from './types';
+import { type BlockRow, type SlotRow } from './types';
 
 const version = async (db: ReturnType<typeof openNodeDb>) =>
   (await db.first<{ user_version: number }>('PRAGMA user_version'))!.user_version;
@@ -145,7 +145,8 @@ describe('v3: 항목·기록·멈춤·목표 표(eng 리뷰 2 R7, eng 리뷰 3 R
   it('기본 항목 여섯 개를 넣고, 옛 휴식·관계·수면은 숨긴다', async () => {
     const db = openNodeDb();
     await migrate(db, MIGRATIONS);
-    const expected = SYSTEM_ITEMS.map((i) => ({ id: i.id, parent_id: null, name: i.name, hidden: i.hidden ? 1 : 0 }));
+    // v3는 배포 때 목록(얼린 사본)을 넣는다. 지금 목록으로 맞추는 것은 v5(T16).
+    const expected = V3_ITEMS.map((i) => ({ id: i.id, parent_id: null, name: i.name, hidden: i.hidden ? 1 : 0 }));
     expected.sort((a, b) => (a.id < b.id ? -1 : 1));
     expect(await db.all('SELECT id, parent_id, name, hidden FROM item ORDER BY id')).toEqual(expected);
   });
@@ -273,7 +274,9 @@ describe('v3: 항목·기록·멈춤·목표 표(eng 리뷰 2 R7, eng 리뷰 3 R
     await db.run("INSERT INTO item (id, parent_id, name, hidden, updated_at) VALUES ('u1', 'focus', '영어', 0, 1)");
     await wipeLocalData(db);
     expect(await db.all('SELECT * FROM entry')).toEqual([]);
-    expect(await db.all('SELECT id FROM item')).toHaveLength(SYSTEM_ITEMS.length);
+    // 기본 항목 id(옛 관계·수면 포함)는 남고 사용자 항목만 지운다.
+    const ids = (await db.all<{ id: string }>('SELECT id FROM item ORDER BY id')).map((r) => r.id);
+    expect(ids).toEqual(V3_ITEMS.map((i) => i.id).sort());
   });
 });
 

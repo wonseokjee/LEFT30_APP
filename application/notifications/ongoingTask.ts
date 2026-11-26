@@ -1,4 +1,4 @@
-import type { Db } from '@/db/types';
+import { STUDY_NAME, type Db } from '@/db/types';
 import { deviceTz } from '@/lib/localTime';
 import { getItem } from '@/record/items';
 import { ongoingWithSteps } from '@/record/ongoing';
@@ -21,7 +21,7 @@ export async function syncOngoing(db: Db, now = Date.now()): Promise<void> {
   try {
     const r = await readRunning(db);
     if (!r) return hideOngoing();
-    const name = (await getItem(db, r.entry.item_id))?.name ?? '집중';
+    const name = (await getItem(db, r.entry.item_id))?.name ?? STUDY_NAME;
     showOngoing(ongoingWithSteps(r, name, now));
   } catch (e) {
     console.warn('ongoing sync failed', e);

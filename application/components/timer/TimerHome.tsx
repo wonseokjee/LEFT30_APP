@@ -38,6 +38,7 @@ import { syncOngoing } from '@/notifications/ongoingTask';
 import { makeStyles, useTheme } from '@/theme/theme';
 import ForgotSheet from './ForgotSheet';
 import { MAX_SCALE } from './sheetStyle';
+import { STUDY_NAME } from '@/db/types';
 import TimerStartSheet from './TimerStartSheet';
 
 const NUMBER_SCALE = 1.3; // D19 큰 숫자 1.3배 상한
@@ -72,7 +73,7 @@ export default function TimerHome({ showBars }: { showBars: boolean }) {
   const blockVersion = useAppStore((s) => s.blockVersion);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [running, setRunning] = useState<Running | null>(null);
-  const [name, setName] = useState('집중');
+  const [name, setName] = useState(STUDY_NAME);
   const [idle, setIdle] = useState<IdleState>({ label: '다음 30분 기록 알림까지', sleeping: false });
   const [now, setNow] = useState(() => Date.now());
   const [starting, setStarting] = useState(false);
@@ -96,7 +97,7 @@ export default function TimerHome({ showBars }: { showBars: boolean }) {
           setIdle(idleState({ now: Date.now(), tz: deviceTz(), quiet, pause }));
           return;
         }
-        setName((await getItem(db, r.entry.item_id))?.name ?? '집중');
+        setName((await getItem(db, r.entry.item_id))?.name ?? STUDY_NAME);
         const h = forgotHours(r, Date.now());
         setForgot(h !== null && !forgotAsked.has(r.entry.id) ? h : null);
       })

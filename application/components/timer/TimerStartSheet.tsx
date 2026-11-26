@@ -3,7 +3,7 @@ import { Modal, Pressable, StyleSheet, TouchableOpacity, View } from 'react-nati
 import { Text, TextInput } from '@/components/ui/Text';
 
 import { SAVE_FAILED_TEXT } from '@/components/record/texts';
-import { TIMER_HOWS, type TimerKind } from '@/db/types';
+import { STUDY_ITEM, TIMER_HOWS, type TimerKind } from '@/db/types';
 import { deviceTz, MINUTE_MS } from '@/lib/localTime';
 import { textOn } from '@/record/categoryStyle';
 import { findOrCreateItem, getItem, ITEM_NAME_MAX, recentItems, type ItemChip } from '@/record/items';
@@ -29,7 +29,7 @@ import { afterTimerChange, getRuntime } from '@/runtime/appRuntime';
 import { MAX_SCALE, useSheet } from './sheetStyle';
 import { makeStyles, useTheme } from '@/theme/theme';
 
-const FOCUS = 'focus'; // 시작 시트의 카테고리는 늘 집중(CEO 리뷰 2)
+const FOCUS = STUDY_ITEM; // 타이머는 늘 공부 또는 그 아래 항목(디자인 리뷰 4 H2)
 
 /*
  * 시작 시트(D38, visual 4.3c):

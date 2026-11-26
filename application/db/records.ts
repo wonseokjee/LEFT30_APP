@@ -1,5 +1,5 @@
 import type { BlockRow, Category, Db, EventRow, PlanRow, SlotRow } from './types';
-import { CATEGORIES } from './types';
+import { BUILTIN_ITEM_IDS, CATEGORIES } from './types';
 
 export type QueueKind = 'slot' | 'plan' | 'event' | 'block';
 
@@ -147,12 +147,14 @@ export async function deleteSlot(tx: Db, slotStart: string): Promise<void> {
 // 회원탈퇴(DELETE /me) 성공 후 로컬 데이터를 모두 지운다. 남은 큐가 다시 로그인했을 때 재업로드되지 않게 한다.
 export async function wipeLocalData(db: Db): Promise<void> {
   await db.transaction(async (tx) => {
-    // v3: 멈춤·뽀모도로 → 기록 → 목표 → 사용자 항목 순(외래 키). 기본 항목(parent_id NULL)은 남긴다.
+    // v3: 멈춤·뽀모도로 → 기록 → 목표 → 사용자 항목 순(외래 키). 기본 항목(지금 목록 + 아직 안 지운 옛 항목)은 남긴다.
     await tx.run('DELETE FROM pause');
     await tx.run('DELETE FROM pomodoro');
     await tx.run('DELETE FROM entry');
     await tx.run('DELETE FROM plan_v3');
-    await tx.run('DELETE FROM item WHERE parent_id IS NOT NULL');
+    await tx.run(`DELETE FROM item WHERE id NOT IN (${BUILTIN_ITEM_IDS.map(() => '?').join(', ')})`, [
+      ...BUILTIN_ITEM_IDS,
+    ]);
     for (const table of [
       'slot',
       'plan',

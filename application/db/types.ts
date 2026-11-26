@@ -97,25 +97,49 @@ export type BlockRow = {
  * v3 저장 구조(타이머 개편 eng 리뷰 2 R7, eng 리뷰 3 R8·R14). 시각은 모두 UTC 밀리초 정수.
  * 카테고리와 세부 항목은 item 한 표: 카테고리는 parent_id가 NULL, 세부 항목은 카테고리 id를 가리킨다.
  */
+/*
+ * 기본 항목 = 알림 답 7칸(타이머 개편 eng 리뷰 5 확정 설계, T7'). 이 순서가 기록 시트 7칸·홈 줄 순서다.
+ * 모두 맨 위 항목(parent_id NULL)이고 id는 모든 기기에서 같다. 사용자 항목은 공부(focus) 아래에만 생긴다.
+ * focus는 옛 이름 '집중'을 '공부'로 바꾼 것(R27). 옛 DB의 이름·새 항목(work·meal·move)은 v5 이전(T16)이 맞춘다.
+ * 이미 배포한 v3 이전은 이 목록이 아니라 schema.ts의 얼린 사본(V3_ITEMS)을 쓴다.
+ */
 export const SYSTEM_ITEMS = [
-  { id: 'focus', name: '집중', hidden: false },
+  { id: 'work', name: '일', hidden: false },
+  { id: 'focus', name: '공부', hidden: false },
   { id: 'exercise', name: '운동', hidden: false },
+  { id: 'meal', name: '식사', hidden: false },
+  { id: 'move', name: '이동', hidden: false },
+  { id: 'rest', name: '쉼', hidden: false },
   { id: 'other', name: '기타', hidden: false },
-  { id: 'rest', name: '휴식', hidden: true },
-  { id: 'relationship', name: '관계', hidden: true },
-  { id: 'sleep', name: '수면', hidden: true },
 ] as const;
 export type SystemItemId = (typeof SYSTEM_ITEMS)[number]['id'];
 
-// 옛 slot·plan 카테고리 → 기본 항목. 업무·자기개발은 집중으로 합친다(CEO 리뷰 2 D4b).
+// 알림 답 7칸(1~7번 칸 순서).
+export const ANSWER_ITEMS: readonly SystemItemId[] = SYSTEM_ITEMS.map((i) => i.id);
+
+// 공부 = 타이머가 늘 쓰는 항목이자 사용자 항목의 부모(디자인 리뷰 4 H2, eng 5 R27).
+export const STUDY_ITEM: SystemItemId = 'focus';
+export const STUDY_NAME: string = SYSTEM_ITEMS.find((i) => i.id === STUDY_ITEM)!.name;
+
+// v5에서 다른 항목으로 합치고 지우는 옛 기본 항목(sleep → 쉼, relationship → 기타). 지우기 전까지 DB에 남아 있다.
+export const LEGACY_ITEM: Record<string, SystemItemId> = { sleep: 'rest', relationship: 'other' };
+export const LEGACY_ITEM_NAME: Record<string, string> = { sleep: '수면', relationship: '관계' };
+
+// 기본 항목 id 전부(지금 목록 + 아직 지우지 않은 옛 항목). 탈퇴 지우기가 남기는 것.
+export const BUILTIN_ITEM_IDS: readonly string[] = [...ANSWER_ITEMS, ...Object.keys(LEGACY_ITEM)];
+
+// F2: 옛 slot 카테고리·옛 알림 버튼 값 → 기본 항목(쓰기용, eng 5).
 export const CATEGORY_ITEM: Record<Category, SystemItemId> = {
-  work: 'focus',
+  work: 'work',
   self_dev: 'focus',
   exercise: 'exercise',
   rest: 'rest',
-  relationship: 'relationship',
-  sleep: 'sleep',
+  sleep: 'rest',
+  relationship: 'other',
 };
+
+// T9 전 홈 막대 목표(eng 5 R29): 옛 plan·할 일 블록 중 업무·자기개발만 공부 줄 목표로 센다. 나머지는 그리지 않는다.
+export const GOAL_ITEM: Partial<Record<Category, SystemItemId>> = { work: 'focus', self_dev: 'focus' };
 
 export type ItemRow = {
   id: string; // 기본 항목은 SystemItemId, 사용자 항목은 uuid v7

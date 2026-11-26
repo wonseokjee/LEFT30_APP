@@ -137,7 +137,7 @@ describe('(T4) 계획 대비 실제 분 단위', () => {
     expect(entries.map((e) => activeMinutesIn(e, DAY, NOW))).toEqual([30, 47, 20]);
   });
 
-  it('옛 업무·자기개발 계획은 집중 줄로 합치고, 차이가 가장 큰 줄을 숫자 두 개로', () => {
+  it('T9 전 목표는 옛 업무·자기개발만 공부 줄로(R29), 운동 계획은 그리지 않고, 차이가 가장 큰 줄을 숫자 두 개로', () => {
     const pva = buildPva(
       [
         entry({ start_at: k('09:00'), end_at: k('10:00') }),
@@ -152,10 +152,10 @@ describe('(T4) 계획 대비 실제 분 단위', () => {
       NOW,
     );
     expect(pva.rows).toEqual([
-      { item: 'focus', name: '집중', target: 180, actual: 60 },
-      { item: 'exercise', name: '운동', target: 60, actual: 30 },
+      { item: 'focus', name: '공부', target: 180, actual: 60 },
+      { item: 'exercise', name: '운동', target: 0, actual: 30 },
     ]);
-    expect(pva.line).toBe('오늘 집중 1h · 계획 3h');
+    expect(pva.line).toBe('오늘 공부 1h · 계획 3h');
   });
 
   it('계획도 기록도 없으면 empty', () => {
