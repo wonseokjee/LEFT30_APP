@@ -18,6 +18,8 @@
 - [x] **T21** — 시작 시트: 방식 → 공부 칩 → [시작] (디자인 리뷰 4)
 - [x] **T18** — `ping_answered`에 칸·항목 (CC ~10분)
 - [ ] **T9** — 할 일 목표(공부·과목만, H3). 목표 줄 실제는 타이머 공부만 셈(2026-11-26 사용자 결정)
+  - [x] 목표 줄·추가 시트·항목 관리·아침 제안·홈 막대(c2ebc4e)
+  - [ ] **할 일 블록 7칸(R18·R23)**: R7 모양으로 block 표를 새로 만든다(2026-11-26 사용자 "표 새로 만듦"). id·item_id·start_at·end_at(정수 ms)·tz·state·ended_how·deleted·updated_at, 옛 title은 같은 이름 항목으로, 고르는 목록은 알림 답 7칸. 블록을 쓰는 18개 파일(blockLogic·todoLogic·batchLogic·scheduler·timeline 계획 상자·BlockEditSheet·TodoScreen·records·sync) 고침. 서버가 모르는 새 모양은 serverKnown으로 큐에 남김(W2에서 서버 block 변경)
 - [ ] 단계마다 실기기(갤럭시) 확인
 
 ### W2 (테스터 빌드 전)
