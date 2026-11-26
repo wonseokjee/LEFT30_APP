@@ -1,7 +1,8 @@
 import { openNodeDb } from '@/test/nodeDb';
 import { migrate } from '@/db/migrate';
 import { MIGRATIONS } from '@/db/schema';
-import { savePlan, saveSlot } from '@/db/records';
+import { savePlan } from '@/db/records';
+import { saveAnswer } from '@/test/legacySlot';
 import type { Category, SlotSource } from '@/db/types';
 import { acceptSame, takeMorningOffer } from './morningPlan';
 
@@ -16,7 +17,7 @@ async function setup() {
   const db = openNodeDb();
   await migrate(db, MIGRATIONS);
   const slot = (hhmm: string, category: Category, source: SlotSource = 'answered', day = 20) =>
-    saveSlot(db, { slot_start: z(hhmm, day), tz: SEOUL, category, note: null, source, answered_at: z(hhmm, day), client_updated_at: z(hhmm, day) });
+    saveAnswer(db, { slot_start: z(hhmm, day), tz: SEOUL, category, note: null, source, answered_at: z(hhmm, day), client_updated_at: z(hhmm, day) });
   return { db, slot };
 }
 

@@ -1,8 +1,9 @@
 import { openNodeDb } from '@/test/nodeDb';
 import { migrate } from '@/db/migrate';
 import { MIGRATIONS } from '@/db/schema';
-import { getBlock, saveBlock, saveSlot } from '@/db/records';
-import type { BlockRow, SlotRow } from '@/db/types';
+import { getBlock, saveBlock } from '@/db/records';
+import { answerRows, saveAnswer } from '@/test/legacySlot';
+import type { BlockRow } from '@/db/types';
 import { ALL_DAYS } from '@/scheduler/plan';
 import { answerBlock, blockSlots, conflictingSlots, extendBlock, nextBoundary, settleBlocks } from './blockLogic';
 
@@ -18,10 +19,7 @@ const z = (hhmmKst: string) => {
 async function setup() {
   const db = openNodeDb();
   await migrate(db, MIGRATIONS);
-  const slots = async () =>
-    db.all<Pick<SlotRow, 'slot_start' | 'category' | 'source'>>(
-      'SELECT slot_start, category, source FROM slot ORDER BY slot_start',
-    );
+  const slots = () => answerRows(db);
   return { db, slots };
 }
 
@@ -86,14 +84,14 @@ describe('옛 집중 블록(이전 데이터)', () => {
 
     await settleBlocks(db, new Date(z('14:35')));
     expect(await slots()).toEqual([
-      { slot_start: z('13:30'), category: 'work', source: 'declared' },
-      { slot_start: z('14:00'), category: 'work', source: 'declared' },
+      { slot_start: z('13:30'), item: 'work', source: 'declared' },
+      { slot_start: z('14:00'), item: 'work', source: 'declared' },
     ]);
   });
 
   it('이미 기록된 칸은 덮지 않는다', async () => {
     const { db, slots } = await setup();
-    await saveSlot(db, {
+    await saveAnswer(db, {
       slot_start: z('14:00'),
       tz: SEOUL,
       category: 'rest',
@@ -104,7 +102,7 @@ describe('옛 집중 블록(이전 데이터)', () => {
     });
     const b = await legacyFocus(db);
     await answerBlock(db, b, new Date(z('15:01')));
-    expect((await slots()).map((s) => s.category)).toEqual(['work', 'rest', 'work']);
+    expect((await slots()).map((s) => s.item)).toEqual(['work', 'rest', 'work']);
   });
 
   it('끝 시각이 지나면 awaiting이 되어 끝 시트를 띄우고, 다음 30분 알림 시각까지 답이 없으면 no_answer로 끝난다', async () => {
@@ -152,7 +150,7 @@ describe('계획 블록', () => {
 
   it('(DR-3) 체크 전 겹침을 찾고, 덮기를 고르면 다른 카테고리 칸도 바꾼다', async () => {
     const { db, slots } = await setup();
-    await saveSlot(db, {
+    await saveAnswer(db, {
       slot_start: z('15:00'),
       tz: SEOUL,
       category: 'rest',
@@ -166,7 +164,7 @@ describe('계획 블록', () => {
     expect((await conflictingSlots(db, b)).map((s) => s.slot_start)).toEqual([z('15:00')]);
 
     await answerBlock(db, b, new Date(z('17:00')), 'checked', true);
-    expect((await slots()).map((s) => s.category)).toEqual(['work', 'work', 'work', 'work']);
+    expect((await slots()).map((s) => s.item)).toEqual(['work', 'work', 'work', 'work']);
     expect(await getBlock(db, 'p1')).toMatchObject({ ended_how: 'checked' });
   });
 });

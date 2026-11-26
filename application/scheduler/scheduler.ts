@@ -8,14 +8,16 @@ import {
   normalizeQuiet,
   PAUSE_KEY,
   pingContent,
-  continueCategory,
-  continueCategoryId,
+  contextKind,
+  continueLabel,
+  CONTINUE_CATEGORY,
+  parseContext,
   type Pause,
   type Quiet,
-  type RecentSlot,
   type ScheduleBlock,
   type ScheduleTimer,
 } from './plan';
+import { continueCandidate } from '@/record/entries';
 import { coverUntil, readRunning, signalBody, timerSignals } from '@/record/timerLogic';
 import { SLOT_MS } from '@/lib/localTime';
 
@@ -99,6 +101,8 @@ export interface Notifier {
     content: { title: string; body: string; data: Record<string, string>; categoryIdentifier?: string },
   ): Promise<void>;
   cancel(id: string): Promise<void>;
+  // 버튼 묶음 'continue'의 글자를 바꿔 등록한다(R19). 실패하면 던진다.
+  setContinueButton(title: string): Promise<void>;
 }
 
 export type RescheduleResult =
@@ -126,13 +130,13 @@ export function createScheduler(opts: {
     const at = now();
     const quiet = await readQuiet(db);
     const pause = await readPause(db);
-    const recent = await db.all<RecentSlot>(
-      'SELECT slot_start, category, source FROM slot WHERE slot_start >= ?',
-      [new Date(at.getTime() - 3 * SLOT_MS).toISOString()],
-    );
     const blocks = await readScheduleBlocks(db, at);
     const timer = await readScheduleTimer(db, at);
-    const desired = desiredSchedule({ now: at, tz: opts.getTz(), quiet, recent, pause, blocks, timer });
+    const desired = desiredSchedule({ now: at, tz: opts.getTz(), quiet, pause, blocks, timer });
+    // 다음 칸 하나에 맥락 문구·[그대로 계속 · 항목](기록 시트와 같은 후보).
+    if (desired.pings.length > 0) {
+      desired.pings[0].textKind = contextKind(await continueCandidate(db, desired.pings[0].slotStart));
+    }
 
     // 아직 울리지 않은 예약만 비교한다.
     const existing = await db.all<ScheduledRow>(
@@ -156,16 +160,30 @@ export function createScheduler(opts: {
       const row = have.get(p.slotStart);
       if (!rearm && row && row.text_kind === p.textKind) continue;
       const id = pingId(p.slotStart);
-      const cont = continueCategory(p.textKind);
+      // 옛 알림 취소(위) → 버튼 글자 등록 → 예약 순서(R19). 등록이 실패하면 버튼 없이 기본 문구로 걸고
+      // text_kind를 'default'로 남겨 다음 재계산에서 다시 건다(R25).
+      let textKind = p.textKind;
+      const ctx = parseContext(textKind);
+      if (ctx) {
+        try {
+          await notifier.setContinueButton(continueLabel(ctx.name));
+        } catch (e) {
+          console.warn('continue button register failed', e);
+          textKind = 'default';
+        }
+      }
+      const button = textKind === p.textKind ? ctx : null;
       await notifier.schedule(id, new Date(p.fireAt), {
-        ...pingContent(p.textKind),
-        data: cont ? { kind: 'ping', slotStart: p.slotStart, continue: cont } : { kind: 'ping', slotStart: p.slotStart },
-        ...(cont ? { categoryIdentifier: continueCategoryId(cont) } : {}),
+        ...pingContent(textKind),
+        data: button
+          ? { kind: 'ping', slotStart: p.slotStart, item: button.item_id }
+          : { kind: 'ping', slotStart: p.slotStart },
+        ...(button ? { categoryIdentifier: CONTINUE_CATEGORY } : {}),
       });
       await db.run(
         `INSERT OR REPLACE INTO scheduled_slot (slot_start, notification_id, scheduled_at, text_kind)
          VALUES (?, ?, ?, ?)`,
-        [p.slotStart, id, at.toISOString(), p.textKind],
+        [p.slotStart, id, at.toISOString(), textKind],
       );
       added++;
     }

@@ -1,9 +1,15 @@
 import { create } from 'zustand';
-import type { SlotRow } from '@/db/types';
 import type { MissedRun } from '@/record/batchLogic';
+import type { Answer } from '@/record/entries';
 import type { MorningOffer } from '@/record/morningPlan';
 
-export type LastSaved = { slot: SlotRow; previous: SlotRow | null };
+// 저장 직후 토스트. 한 칸 답이면 메모를 붙일 수 있고, 놓친 시간 묶음이면 묶음 전체를 되돌린다(H6).
+export type LastSaved = {
+  saved: Answer[];
+  previous: (Answer | null)[]; // saved와 같은 순서
+  label: string; // "공부", "8칸 식사"(조사 없이, H12)
+  memo: boolean;
+};
 
 interface AppState {
   // 기록 시트가 보고 있는 칸(slot_start). null이면 닫힘.

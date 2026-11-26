@@ -8,9 +8,9 @@ import {
   getBlock,
   getSetting,
   saveBlock,
-  saveSlot,
   wipeLocalData,
 } from './records';
+import { saveSlot } from '@/test/legacySlot';
 
 async function setup() {
   const db = openNodeDb();

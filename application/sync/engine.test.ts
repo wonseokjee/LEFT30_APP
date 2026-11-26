@@ -1,7 +1,8 @@
 import { openNodeDb } from '@/test/nodeDb';
 import { migrate } from '@/db/migrate';
 import { MIGRATIONS } from '@/db/schema';
-import { enqueue, logEvent, saveBlock, saveSlot } from '@/db/records';
+import { enqueue, logEvent, saveBlock } from '@/db/records';
+import { saveSlot } from '@/test/legacySlot';
 import type { SlotRow } from '@/db/types';
 import { backoffMs, createSyncEngine, type Auth, type Transport } from './engine';
 

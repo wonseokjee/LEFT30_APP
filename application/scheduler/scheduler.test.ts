@@ -1,7 +1,8 @@
 import { openNodeDb } from '@/test/nodeDb';
 import { migrate } from '@/db/migrate';
 import { MIGRATIONS } from '@/db/schema';
-import { saveBlock, saveSlot, setSetting } from '@/db/records';
+import { saveBlock, setSetting } from '@/db/records';
+import { saveAnswer } from '@/test/legacySlot';
 import type { BlockRow } from '@/db/types';
 import {
   ALL_DAYS,
@@ -13,6 +14,8 @@ import {
   normalizeQuiet,
   WEEKDAYS,
   pingContent,
+  contextKind,
+  parseContext,
   pingsPerDay,
   MAX_PINGS,
   capToQuiet,
@@ -93,14 +96,14 @@ describe('예약 계산', () => {
   });
 
   it('(D19) 평일 업무 시간은 평일에만 빠지고 주말에는 묻는다', () => {
-    const { pings } = desiredSchedule({ now: NOW, tz: SEOUL, quiet: WORK, recent: [] });
+    const { pings } = desiredSchedule({ now: NOW, tz: SEOUL, quiet: WORK });
     const starts = new Set(pings.map((p) => p.slotStart));
     expect(starts.has('2026-10-21T03:00:00.000Z')).toBe(false); // 수 12:00
     expect(starts.has('2026-10-24T03:00:00.000Z')).toBe(true); // 토 12:00
   });
 
   it('현지 :00/:30에 울리고, 방해금지 칸은 빼며, 398개를 넘지 않는다', () => {
-    const { pings, days, expiryAt } = desiredSchedule({ now: NOW, tz: SEOUL, quiet: NIGHT, recent: [] });
+    const { pings, days, expiryAt } = desiredSchedule({ now: NOW, tz: SEOUL, quiet: NIGHT });
     expect(days).toBe(12);
     expect(pings.length).toBeLessThanOrEqual(MAX_PINGS);
     // 10:10 다음 알림은 10:30(10:00 칸)
@@ -119,27 +122,22 @@ describe('예약 계산', () => {
   });
 
   it(':45 오프셋 시간대도 현지 :00/:30에 맞춘다', () => {
-    const { pings } = desiredSchedule({ now: NOW, tz: 'Asia/Kathmandu', quiet: [], recent: [] });
+    const { pings } = desiredSchedule({ now: NOW, tz: 'Asia/Kathmandu', quiet: [] });
     for (const p of pings.slice(0, 5)) expect(new Date(p.fireAt).getUTCMinutes() % 30).toBe(15);
   });
 
-  it('맥락 문구는 다음 칸 하나에만, 직전 60분 안 answered·continued 칸 기준으로 넣는다', () => {
-    const recent = [
-      { slot_start: '2026-10-21T00:00:00.000Z', category: 'rest' as const, source: 'answered' as const },
-      { slot_start: '2026-10-21T00:30:00.000Z', category: 'work' as const, source: 'continued' as const },
-    ];
-    const { pings } = desiredSchedule({ now: NOW, tz: SEOUL, quiet: [], recent });
-    expect(pings[0].textKind).toBe('context:work');
-    expect(pings.slice(1).every((p) => p.textKind === 'default')).toBe(true);
-
-    const late = [{ slot_start: '2026-10-21T00:30:00.000Z', category: 'work' as const, source: 'late' as const }];
-    expect(desiredSchedule({ now: NOW, tz: SEOUL, quiet: [], recent: late }).pings[0].textKind).toBe('default');
+  it('맥락 표시는 항목 id와 이름을 담는다(이름이 바뀌면 text_kind가 달라 다시 건다, R19)', () => {
+    expect(contextKind({ item_id: 'u1', name: 'TOEIC | RC' })).toBe('context:u1|TOEIC | RC');
+    expect(parseContext('context:u1|TOEIC | RC')).toEqual({ item_id: 'u1', name: 'TOEIC | RC' });
+    expect(contextKind(null)).toBe('default');
+    expect(parseContext('default')).toBeNull();
+    expect(desiredSchedule({ now: NOW, tz: SEOUL, quiet: [] }).pings.every((p) => p.textKind === 'default')).toBe(true);
   });
 
   it('(E1) 블록 동안 칸 알림을 빼고 끝 시각에 끝 알림 하나를 건다', () => {
     // 13:30–15:30(KST) 업무 블록 = 04:30–06:30Z
     const block = { id: 'b1', category: 'work' as const, startAt: '2026-10-21T04:30:00.000Z', endAt: '2026-10-21T06:30:00.000Z' };
-    const d = desiredSchedule({ now: NOW, tz: SEOUL, quiet: NIGHT, recent: [], blocks: [block] });
+    const d = desiredSchedule({ now: NOW, tz: SEOUL, quiet: NIGHT, blocks: [block] });
     const fires = new Set(d.pings.map((p) => p.fireAt));
     expect(fires.has('2026-10-21T04:30:00.000Z')).toBe(true); // 13:30 알림(13:00 칸)은 울린다
     for (const f of ['05:00', '05:30', '06:00', '06:30']) expect(fires.has(`2026-10-21T${f}:00.000Z`)).toBe(false);
@@ -156,7 +154,6 @@ describe('예약 계산', () => {
       now: NOW,
       tz: SEOUL,
       quiet: NIGHT,
-      recent: [],
       blocks: [past, paused],
       pause: { until: '2026-10-21T03:00:00.000Z' },
     });
@@ -172,10 +169,14 @@ describe('예약 계산', () => {
     expect(capToQuiet('2026-10-21T13:41:00.000Z', '2026-10-21T15:00:00.000Z', SEOUL, NIGHT)).toBe('2026-10-21T14:00:00.000Z');
   });
 
-  it('문구는 높임말이고 카테고리마다 자연스러운 문장을 쓴다', () => {
-    expect(pingContent('context:work').body).toBe('방금도 일하셨나요?');
-    expect(pingContent('context:sleep').body).toBe('방금도 주무셨나요?');
-    expect(pingContent('context:relationship').body).toBe('방금도 사람들과 시간을 보내셨나요?');
+  it('문구는 높임말이고 7칸마다 자연스러운 문장, 기타·사용자 항목은 기본 문구', () => {
+    expect(pingContent('context:work|일').body).toBe('방금도 일하셨나요?');
+    expect(pingContent('context:focus|공부').body).toBe('방금도 공부하셨나요?');
+    expect(pingContent('context:meal|식사').body).toBe('방금도 식사하셨나요?');
+    expect(pingContent('context:move|이동').body).toBe('방금도 이동하셨나요?');
+    expect(pingContent('context:rest|쉼').body).toBe('방금도 쉬셨나요?');
+    expect(pingContent('context:other|기타').body).toBe('지난 30분, 무엇을 하셨나요?');
+    expect(pingContent('context:u1|TOEIC').body).toBe('지난 30분, 무엇을 하셨나요?');
     expect(pingContent('default').body).toBe('지난 30분, 무엇을 하셨나요?');
   });
 });
@@ -183,9 +184,11 @@ describe('예약 계산', () => {
 // yields: 호출마다 마이크로태스크를 몇 번 양보해서 동시 실행이 서로 끼어들 틈을 만든다.
 // (jest-expo 환경에서는 setTimeout(0)이 한 번에 10ms 넘게 걸려 타이머를 쓰지 않는다.)
 function fakeNotifier(yields = 0) {
-  const scheduled = new Map<string, { fireAt: string; body: string; category?: string }>();
+  const scheduled = new Map<string, { fireAt: string; body: string; category?: string; data: Record<string, string> }>();
   let calls = 0;
   let granted = true;
+  let buttonFails = false;
+  const buttons: string[] = [];
   const wait = async () => {
     for (let i = 0; i < yields; i++) await Promise.resolve();
   };
@@ -194,19 +197,30 @@ function fakeNotifier(yields = 0) {
     schedule: async (id, fireAt, content) => {
       calls++;
       await wait();
-      scheduled.set(id, { fireAt: fireAt.toISOString(), body: content.body, category: content.categoryIdentifier });
+      scheduled.set(id, {
+        fireAt: fireAt.toISOString(),
+        body: content.body,
+        category: content.categoryIdentifier,
+        data: content.data,
+      });
     },
     cancel: async (id) => {
       calls++;
       await wait();
       scheduled.delete(id);
     },
+    setContinueButton: async (title) => {
+      if (buttonFails) throw new Error('register failed');
+      buttons.push(title);
+    },
   };
   return {
     notifier,
     scheduled,
+    buttons,
     calls: () => calls,
     setGranted: (g: boolean) => (granted = g),
+    setButtonFails: (f: boolean) => (buttonFails = f),
   };
 }
 
@@ -238,7 +252,7 @@ describe('스케줄러', () => {
   it('기록하면 다음 칸 문구만 바뀐다', async () => {
     const { db, fake, scheduler } = await setup();
     await scheduler.reschedule();
-    await saveSlot(db, {
+    await saveAnswer(db, {
       slot_start: '2026-10-21T00:30:00.000Z',
       tz: SEOUL,
       category: 'work',
@@ -248,11 +262,40 @@ describe('스케줄러', () => {
       client_updated_at: NOW.toISOString(),
     });
     expect(await scheduler.reschedule()).toEqual({ status: 'ok', days: 12, added: 1, cancelled: 1 });
-    expect(fake.scheduled.get('slot:2026-10-21T01:00:00.000Z')!.body).toBe('방금도 일하셨나요?');
-    // EXP-2: 다음 칸 하나에만 [그대로 계속 · 업무] 버튼
-    expect(fake.scheduled.get('slot:2026-10-21T01:00:00.000Z')!.category).toBe('continue_work');
+    const next = fake.scheduled.get('slot:2026-10-21T01:00:00.000Z')!;
+    expect(next.body).toBe('방금도 일하셨나요?');
+    // EXP-2·R19: 다음 칸 하나에만 버튼 묶음 'continue', 글자는 그 항목 이름, 데이터는 항목 id
+    expect(next.category).toBe('continue');
+    expect(next.data).toEqual({ kind: 'ping', slotStart: '2026-10-21T01:00:00.000Z', item: 'work' });
+    expect(fake.buttons).toEqual(['그대로 계속 · 일']);
     const withButton = [...fake.scheduled.values()].filter((v) => v.category);
     expect(withButton).toHaveLength(1);
+  });
+
+  it('(R25) 버튼 등록이 실패하면 버튼 없이 기본 문구로 걸고, 다음 재계산에서 버튼을 붙인다', async () => {
+    const { db, fake, scheduler } = await setup();
+    await saveAnswer(db, {
+      slot_start: '2026-10-21T00:30:00.000Z',
+      tz: SEOUL,
+      category: 'exercise',
+      note: null,
+      source: 'answered',
+      answered_at: NOW.toISOString(),
+      client_updated_at: NOW.toISOString(),
+    });
+    fake.setButtonFails(true);
+    await scheduler.reschedule();
+    const first = fake.scheduled.get('slot:2026-10-21T01:00:00.000Z')!;
+    expect(first.category).toBeUndefined();
+    expect(first.data).toEqual({ kind: 'ping', slotStart: '2026-10-21T01:00:00.000Z' });
+    expect(first.body).toBe('지난 30분, 무엇을 하셨나요?');
+
+    fake.setButtonFails(false);
+    await scheduler.reschedule();
+    const again = fake.scheduled.get('slot:2026-10-21T01:00:00.000Z')!;
+    expect(again.category).toBe('continue');
+    expect(again.body).toBe('방금도 운동하셨나요?');
+    expect(fake.buttons).toEqual(['그대로 계속 · 운동']);
   });
 
   it('방해금지를 바꾸면 해당 칸만 취소·추가한다', async () => {
@@ -371,7 +414,7 @@ describe('스케줄러', () => {
     const r = await scheduler.reschedule();
     // 14:00·14:30·15:00·15:30 칸 알림 4개 취소, 끝 알림 1개 추가
     expect(r).toMatchObject({ status: 'ok', cancelled: 4, added: 1 });
-    expect(fake.scheduled.get(blockEndId('b1'))).toEqual({ fireAt: block.end_at, body: '업무 13:30–15:30 끝' });
+    expect(fake.scheduled.get(blockEndId('b1'))).toMatchObject({ fireAt: block.end_at, body: '업무 13:30–15:30 끝' });
     expect(fake.scheduled.has('slot:2026-10-21T05:00:00.000Z')).toBe(false);
 
     // 바뀐 게 없으면 다시 실행해도 그대로
@@ -505,7 +548,6 @@ describe('타이머와 알림', () => {
       now: new Date('2026-10-21T13:50:00.000Z'), // 22:50 KST
       tz: SEOUL,
       quiet: NIGHT,
-      recent: [],
       timer: {
         startAt: Date.parse('2026-10-21T13:50:00.000Z'),
         coverUntil: Infinity,

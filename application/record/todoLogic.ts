@@ -1,7 +1,7 @@
-import type { BlockRow, Category, Db, PlanRow, SlotRow } from '@/db/types';
+import type { BlockRow, Category, Db, PlanRow } from '@/db/types';
 import { CATEGORIES } from '@/db/types';
 import { blocksBetween, getBlock, logEvent, saveBlock } from '@/db/records';
-import { undoEntry } from './entries';
+import { answersIn, undoEntry, type Answer } from './entries';
 import { localParts, MINUTE_MS } from '@/lib/localTime';
 import { uuidv4 } from '@/lib/uuid';
 import { answerBlock, blockSlots, nextBoundary } from './blockLogic';
@@ -222,30 +222,18 @@ export function isChecked(block: BlockRow): boolean {
   return block.ended_how === 'answer' || block.ended_how === 'checked';
 }
 
-export type CheckUndo = { block: BlockRow; slots: { saved: SlotRow; previous: SlotRow | null }[] };
+export type CheckUndo = { block: BlockRow; slots: { saved: Answer; previous: Answer | null }[] };
 
-// 직접 체크. 되돌리기에 쓰려고 바뀌기 전 칸을 함께 돌려준다.
+// 직접 체크. 되돌리기에 쓰려고 바뀌기 전 칸 답을 함께 돌려준다.
 export async function checkBlock(db: Db, block: BlockRow, now: Date, overwrite: boolean): Promise<CheckUndo> {
   const starts = blockSlots(block, block.tz);
-  const before = new Map<string, SlotRow>();
-  if (starts.length > 0) {
-    const rows = await db.all<SlotRow>(
-      `SELECT * FROM slot WHERE slot_start IN (${starts.map(() => '?').join(',')})`,
-      starts,
-    );
-    for (const r of rows) before.set(r.slot_start, r);
-  }
+  const before = await answersIn(db, starts);
   await answerBlock(db, block, now, 'checked', overwrite);
-  const after = starts.length
-    ? await db.all<SlotRow>(
-        `SELECT * FROM slot WHERE slot_start IN (${starts.map(() => '?').join(',')})`,
-        starts,
-      )
-    : [];
-  const slots = after
-    .filter((s) => {
-      const prev = before.get(s.slot_start);
-      return !prev || prev.client_updated_at !== s.client_updated_at;
+  const after = await answersIn(db, starts);
+  const slots = [...after.values()]
+    .filter((a) => {
+      const prev = before.get(a.slot_start);
+      return !prev || prev.updated_at !== a.updated_at || prev.item_id !== a.item_id;
     })
     .map((saved) => ({ saved, previous: before.get(saved.slot_start) ?? null }));
   return { block, slots };

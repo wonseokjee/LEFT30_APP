@@ -1,7 +1,8 @@
 import { openNodeDb } from '@/test/nodeDb';
 import { migrate } from '@/db/migrate';
 import { MIGRATIONS } from '@/db/schema';
-import { getBlock, saveSlot } from '@/db/records';
+import { getBlock } from '@/db/records';
+import { answerRows, saveAnswer } from '@/test/legacySlot';
 import type { BlockRow } from '@/db/types';
 import { conflictingSlots } from './blockLogic';
 import {
@@ -126,7 +127,7 @@ describe('(DR-3) 직접 체크', () => {
 
     const r = await add(TODAY, 11, 12);
     if (!r.ok) throw new Error('save failed');
-    await saveSlot(db, {
+    await saveAnswer(db, {
       slot_start: z('11:30'),
       tz: SEOUL,
       category: 'rest',
@@ -135,18 +136,18 @@ describe('(DR-3) 직접 체크', () => {
       answered_at: z('12:00'),
       client_updated_at: z('12:00'),
     });
-    expect((await conflictingSlots(db, r.block)).map((s) => s.category)).toEqual(['rest']);
+    expect((await conflictingSlots(db, r.block)).map((s) => [s.item_id, s.name])).toEqual([['rest', '쉼']]);
 
     const undo = await checkBlock(db, r.block, NOW, true);
-    const slots = () => db.all<{ category: string; source: string }>('SELECT category, source FROM slot ORDER BY slot_start');
+    const slots = async () => (await answerRows(db)).map((a) => ({ item: a.item, source: a.source }));
     expect(await slots()).toEqual([
-      { category: 'work', source: 'declared' },
-      { category: 'work', source: 'declared' },
+      { item: 'work', source: 'declared' },
+      { item: 'work', source: 'declared' },
     ]);
     expect(await getBlock(db, r.block.id)).toMatchObject({ ended_how: 'checked' });
 
     await undoCheck(db, undo, NOW);
-    expect(await slots()).toEqual([{ category: 'rest', source: 'answered' }]);
+    expect(await slots()).toEqual([{ item: 'rest', source: 'answered' }]);
     expect(await getBlock(db, r.block.id)).toMatchObject({ ended_how: 'no_answer' });
   });
 });

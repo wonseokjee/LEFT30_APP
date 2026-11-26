@@ -147,19 +147,22 @@ export type Stopped = {
  * at을 주면 그 시각에 끝낸다(타이머 끝 시트 [여기서 끝]은 정한 끝 시각).
  */
 export async function stopTimer(db: Db, now: number, at?: number): Promise<Stopped | null> {
-  return db.transaction(async (tx) => {
-    const r = await readRunning(tx);
-    if (!r) return null;
-    const open = openPause(r);
-    let end = open ? open.start_at : (at ?? now);
-    if (r.entry.how === 'pomodoro' && r.entry.planned_end_at !== null) end = Math.min(end, r.entry.planned_end_at);
-    end = Math.max(end, r.entry.start_at);
-    if (open) await tx.run('DELETE FROM pause WHERE entry_id = ? AND start_at = ?', [r.entry.id, open.start_at]);
-    await tx.run('UPDATE entry SET end_at = ?, updated_at = ? WHERE id = ?', [end, now, r.entry.id]);
-    const prevPings = await getSetting<unknown>(tx, PAUSE_KEY);
-    await applyAfterTimer(tx);
-    return { entryId: r.entry.id, endAt: end, droppedPause: open ? open.start_at : null, prevPings };
-  });
+  return db.transaction((tx) => stopIn(tx, now, at));
+}
+
+// 트랜잭션 안에서 정지(알림 답 저장이 정한 끝이 지난 세션을 먼저 끝낼 때 같은 트랜잭션에서 부른다, eng 4 R24).
+export async function stopIn(tx: Db, now: number, at?: number): Promise<Stopped | null> {
+  const r = await readRunning(tx);
+  if (!r) return null;
+  const open = openPause(r);
+  let end = open ? open.start_at : (at ?? now);
+  if (r.entry.how === 'pomodoro' && r.entry.planned_end_at !== null) end = Math.min(end, r.entry.planned_end_at);
+  end = Math.max(end, r.entry.start_at);
+  if (open) await tx.run('DELETE FROM pause WHERE entry_id = ? AND start_at = ?', [r.entry.id, open.start_at]);
+  await tx.run('UPDATE entry SET end_at = ?, updated_at = ? WHERE id = ?', [end, now, r.entry.id]);
+  const prevPings = await getSetting<unknown>(tx, PAUSE_KEY);
+  await applyAfterTimer(tx);
+  return { entryId: r.entry.id, endAt: end, droppedPause: open ? open.start_at : null, prevPings };
 }
 
 // 정지 뒤 30분 알림 설정을 적용한다. 'on'은 할 일이 없다(진행 중 세션이 없어지면 스케줄러가 다시 건다).

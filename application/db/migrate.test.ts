@@ -1,7 +1,9 @@
 import { openNodeDb } from '@/test/nodeDb';
 import { initDb, LocalMigrationError, migrate } from './migrate';
 import { MIGRATIONS, V3_ITEMS, type Migration } from './schema';
-import { blocksBetween, saveBlock, saveSlot, wipeLocalData } from './records';
+import { blocksBetween, saveBlock, wipeLocalData } from './records';
+import { saveSlot } from '@/test/legacySlot';
+import { answersIn, continueCandidate } from '@/record/entries';
 import { SYSTEM_ITEMS, type BlockRow, type SlotRow } from './types';
 
 const version = async (db: ReturnType<typeof openNodeDb>) =>
@@ -450,5 +452,47 @@ describe('v5: 알림 답 7칸 기본 항목(eng 5 v5 이전, T16)', () => {
     await expect(migrate(db, MIGRATIONS)).rejects.toBeInstanceOf(LocalMigrationError);
     expect(await version(db)).toBe(4);
     expect(await db.first("SELECT name FROM item WHERE id = 'focus'")).toEqual({ name: '집중' });
+  });
+});
+
+describe('R22: 실제 모양 v4 DB를 v5로 올린 뒤 답 읽기·후보', () => {
+  const upTo = (v: number) => MIGRATIONS.filter((m) => m.version <= v);
+  const T = (hhmm: string) => `2026-11-18T${hhmm}:00.000Z`;
+  const at = (start: string, patch: Partial<SlotRow> = {}): SlotRow => ({
+    ...slot,
+    slot_start: start,
+    client_updated_at: start,
+    ...patch,
+  });
+
+  it('옛 6칸 답(메모), 타이머에 잘린 조각, 사용자 "일", 진행 중 타이머가 섞여 있어도 칸마다 답과 후보가 맞다', async () => {
+    const db = openNodeDb();
+    await migrate(db, upTo(2));
+    await saveSlot(db, at(T('01:00'), { category: 'work', note: '메일' }));
+    await saveSlot(db, at(T('01:30'), { category: 'sleep' }));
+    await migrate(db, upTo(4));
+    // 02:00 칸: 02:00~02:10 타이머 뒤 남은 조각만 옛 집중 답(v4 앱이 그렇게 썼다)
+    await db.run(
+      `INSERT INTO entry (id, item_id, how, start_at, end_at, planned_end_at, tz, note, deleted, updated_at) VALUES
+       ('t1', 'focus', 'stopwatch', ?, ?, NULL, 'Asia/Seoul', NULL, 0, 0),
+       ('a1', 'focus', 'answered', ?, ?, NULL, 'Asia/Seoul', NULL, 0, 0)`,
+      [Date.parse(T('02:00')), Date.parse(T('02:10')), Date.parse(T('02:10')), Date.parse(T('02:30'))],
+    );
+    await db.run("INSERT INTO item (id, parent_id, name, hidden, updated_at) VALUES ('u-work', 'focus', '일', 0, 0)");
+    await db.run(
+      `INSERT INTO entry (id, item_id, how, start_at, end_at, planned_end_at, tz, note, deleted, updated_at)
+       VALUES ('run', 'u-work', 'stopwatch', ?, NULL, NULL, 'Asia/Seoul', NULL, 0, 0)`,
+      [Date.parse(T('03:00'))],
+    );
+    await migrate(db, MIGRATIONS);
+
+    const answers = await answersIn(db, [T('01:00'), T('01:30'), T('02:00')]);
+    expect(answers.get(T('01:00'))).toMatchObject({ item_id: 'work', note: '메일' });
+    expect(answers.get(T('01:30'))).toMatchObject({ item_id: 'rest' });
+    expect(answers.get(T('02:00'))).toMatchObject({ item_id: 'focus' });
+    expect(await continueCandidate(db, T('02:30'))).toEqual({ item_id: 'focus', name: '공부' });
+    // 진행 중 타이머는 공부로 옮겨지고(R28) 그 뒤 칸을 덮는다
+    expect(await db.first("SELECT item_id FROM entry WHERE id = 'run'")).toEqual({ item_id: 'focus' });
+    expect(await continueCandidate(db, T('03:00'))).toBeNull();
   });
 });

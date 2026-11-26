@@ -2,10 +2,10 @@ import { openNodeDb } from '@/test/nodeDb';
 import { ALL_DAYS } from '@/scheduler/plan';
 import { migrate } from '@/db/migrate';
 import { MIGRATIONS } from '@/db/schema';
-import { saveSlot, wipeLocalData } from '@/db/records';
+import { wipeLocalData } from '@/db/records';
+import { saveSlot } from '@/test/legacySlot';
 import type { SlotRow } from '@/db/types';
 import {
-  continueCandidate,
   dayPrefix,
   emptySlotBefore,
   lastEndedSlot,
@@ -49,16 +49,7 @@ describe('기록 규칙', () => {
     expect(sourceFor(s, at('2026-10-21T05:40:00Z'), { source: 'inferred' }, false)).toBe('answered');
   });
 
-  it('"그대로 계속"은 직전 60분 안 answered·continued 중 가장 최근 칸', () => {
-    const s = '2026-10-21T05:00:00.000Z';
-    const slots = [
-      row('2026-10-21T03:30:00.000Z', { category: 'sleep' }), // 60분 밖
-      row('2026-10-21T04:30:00.000Z', { category: 'rest', source: 'late' }),
-      row('2026-10-21T04:00:00.000Z', { category: 'exercise' }),
-    ];
-    expect(continueCandidate(s, slots)?.category).toBe('exercise');
-    expect(continueCandidate(s, [row('2026-10-21T04:30:00.000Z', { source: 'late' })])).toBeNull();
-  });
+  // [그대로 계속] 후보는 기록(entry)을 읽으므로 record/entries.test.ts(continueCandidate)로 옮겼다(T15).
 
   it('빈 칸 안내는 앞 두 칸 중 아직 60분 안이고 방해금지가 아닌 칸', () => {
     const base = {

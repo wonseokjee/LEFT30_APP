@@ -1,6 +1,6 @@
-import type { BlockEndHow, BlockRow, Db, SlotRow } from '@/db/types';
+import { CATEGORY_ITEM, type BlockEndHow, type BlockRow, type Db } from '@/db/types';
 import { getBlock, logEvent, saveBlock } from '@/db/records';
-import { saveEntry } from './entries';
+import { answersIn, saveEntry, type Answer } from './entries';
 import { localParts, MINUTE_MS, SLOT_MS } from '@/lib/localTime';
 import { uuidv4 } from '@/lib/uuid';
 import { capToQuiet, type Quiet } from '@/scheduler/plan';
@@ -46,7 +46,8 @@ async function event(db: Db, type: 'block_started' | 'block_ended', props: Recor
   await logEvent(db, { id: uuidv4(), type, ts: new Date().toISOString(), props });
 }
 
-// 끝난 블록 칸 중 비어 있는 칸만 declared로 채운다. overwrite면 다른 카테고리 칸도 덮는다.
+// 끝난 블록 칸 중 비어 있는 칸만 declared로 채운다. overwrite면 다른 항목 칸도 덮는다.
+// 블록은 아직 옛 카테고리라 F2 대응표로 새 칸 항목에 쓴다(R23, 7칸 블록은 T9).
 async function fillSlots(
   db: Db,
   block: BlockRow,
@@ -54,23 +55,23 @@ async function fillSlots(
   now: Date,
   overwrite = false,
 ): Promise<number> {
-  let n = 0;
-  for (const slotStart of blockSlots(block, block.tz)) {
-    if (Date.parse(slotStart) + SLOT_MS > upTo.getTime()) break;
-    const existing = await db.first<SlotRow>('SELECT * FROM slot WHERE slot_start = ?', [slotStart]);
-    if (existing && (!overwrite || existing.category === block.category)) continue;
-    await saveEntry(db, [{
+  const itemId = CATEGORY_ITEM[block.category];
+  const slots = blockSlots(block, block.tz).filter((s) => Date.parse(s) + SLOT_MS <= upTo.getTime());
+  const existing = await answersIn(db, slots);
+  const todo: Answer[] = [];
+  for (const slotStart of slots) {
+    const prev = existing.get(slotStart);
+    if (prev && (!overwrite || prev.item_id === itemId)) continue;
+    todo.push({
       slot_start: slotStart,
       tz: block.tz,
-      category: block.category,
-      note: existing?.note ?? null,
+      item_id: itemId,
+      note: prev?.note ?? null,
       source: 'declared',
-      answered_at: now.toISOString(),
-      client_updated_at: now.toISOString(),
-    }]);
-    n++;
+      updated_at: now.getTime(),
+    });
   }
-  return n;
+  return (await saveEntry(db, todo, now.getTime())).length;
 }
 
 async function update(db: Db, block: BlockRow, patch: Partial<BlockRow>, now: Date): Promise<BlockRow> {
@@ -104,15 +105,16 @@ export async function answerBlock(
   return next;
 }
 
-// Todo 체크 전에: 블록 칸 중 다른 카테고리로 이미 기록된 칸(DR-3 겹침 시트).
-export async function conflictingSlots(db: Db, block: BlockRow): Promise<SlotRow[]> {
-  const slots = blockSlots(block, block.tz);
-  if (slots.length === 0) return [];
-  const rows = await db.all<SlotRow>(
-    `SELECT * FROM slot WHERE slot_start IN (${slots.map(() => '?').join(',')}) ORDER BY slot_start`,
-    slots,
-  );
-  return rows.filter((r) => r.category !== block.category);
+// Todo 체크 전에: 블록 칸 중 다른 항목으로 이미 답한 칸(DR-3 겹침 시트). 항목 이름을 함께 준다.
+export async function conflictingSlots(db: Db, block: BlockRow): Promise<(Answer & { name: string })[]> {
+  const itemId = CATEGORY_ITEM[block.category];
+  const answers = [...(await answersIn(db, blockSlots(block, block.tz))).values()].filter((a) => a.item_id !== itemId);
+  const out: (Answer & { name: string })[] = [];
+  for (const a of answers) {
+    const row = await db.first<{ name: string }>('SELECT name FROM item WHERE id = ?', [a.item_id]);
+    out.push({ ...a, name: row?.name ?? '' });
+  }
+  return out;
 }
 
 /*

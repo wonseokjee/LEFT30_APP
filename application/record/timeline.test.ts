@@ -169,7 +169,7 @@ describe('DB에서 읽기', () => {
     await migrate(db, MIGRATIONS);
     const iso = (t: number) => new Date(t).toISOString();
     await saveEntry(db, [
-      { slot_start: iso(k('09:00')), tz: SEOUL, category: 'exercise', note: null, source: 'answered', answered_at: iso(k('09:31')), client_updated_at: iso(k('09:31')) },
+      { slot_start: iso(k('09:00')), tz: SEOUL, item_id: 'exercise', note: null, source: 'answered', updated_at: k('09:31') },
     ]);
     await startTimer(db, { kind: 'stopwatch', itemId: 'focus', now: k('10:00'), tz: SEOUL });
     await pauseTimer(db, k('10:10'));

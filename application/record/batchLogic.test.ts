@@ -1,10 +1,12 @@
 import { openNodeDb } from '@/test/nodeDb';
 import { migrate } from '@/db/migrate';
 import { MIGRATIONS } from '@/db/schema';
-import { saveBlock, saveSlot } from '@/db/records';
+import { saveBlock } from '@/db/records';
+import { saveAnswer } from '@/test/legacySlot';
 import type { BlockRow, Category } from '@/db/types';
 import { ALL_DAYS } from '@/scheduler/plan';
 import { deferRun, fillRun, findMissedRun, loadMissedRun } from './batchLogic';
+import type { Candidate } from './entries';
 import { startTimer, stopTimer } from './timerLogic';
 import { answeredPeriods } from './s1';
 
@@ -23,9 +25,9 @@ function base(extra: Partial<Parameters<typeof findMissedRun>[0]> = {}) {
     tz: SEOUL,
     quiet: NIGHT,
     pause: null,
-    filled: new Map<string, Category>(),
+    covered: new Set<string>(),
     skip: new Set<string>(),
-    planSlots: new Map<string, Category>(),
+    planSlots: new Map<string, Candidate>(),
     ...extra,
   };
 }
@@ -34,7 +36,7 @@ async function setup() {
   const db = openNodeDb();
   await migrate(db, MIGRATIONS);
   const slot = (hhmm: string, category: Category) =>
-    saveSlot(db, {
+    saveAnswer(db, {
       slot_start: z(hhmm),
       tz: SEOUL,
       category,
@@ -45,6 +47,12 @@ async function setup() {
     });
   return { db, slot };
 }
+
+const WORK: Candidate = { item_id: 'work', name: '일' };
+const batchStarts = (db: ReturnType<typeof openNodeDb>) =>
+  db
+    .all<{ start_at: number }>("SELECT start_at FROM entry WHERE how = 'batch' ORDER BY start_at")
+    .then((rows) => rows.map((r) => new Date(r.start_at).toISOString()));
 
 const block = (extra: Partial<BlockRow>): BlockRow => ({
   id: 'b1',
@@ -63,34 +71,32 @@ const block = (extra: Partial<BlockRow>): BlockRow => ({
 
 describe('(E4) 놓친 칸 묶음 찾기', () => {
   it('최근 10칸(5시간)까지만 묶고, 바로 앞 기록을 그대로 계속 후보로 준다', () => {
-    const run = findMissedRun(base({ filled: new Map([[z('12:30'), 'work' as Category]]) }))!;
+    const run = findMissedRun(base({ covered: new Set([z('12:30')]), previousOf: (x) => (x === z('12:30') ? WORK : null) }))!;
     expect(run.slots).toHaveLength(10);
     expect(run.slots[0]).toBe(z('13:00'));
     expect(run.slots[9]).toBe(z('17:30'));
-    expect(run.previous).toBe('work');
+    expect(run.previous).toEqual(WORK);
     expect(run.plan).toBeNull();
   });
 
   it('기록된 칸에서 끊기고, 최근 칸이 기록돼 있으면 그 앞 묶음을 찾는다', () => {
-    const filled = new Map<string, Category>([
-      [z('17:30'), 'rest'],
-      [z('15:00'), 'work'],
-    ]);
-    const run = findMissedRun(base({ filled }))!;
+    const covered = new Set([z('17:30'), z('15:00')]);
+    const run = findMissedRun(base({ covered, previousOf: (x) => (x === z('15:00') ? WORK : null) }))!;
     expect(run.slots).toEqual([z('15:30'), z('16:00'), z('16:30'), z('17:00')]);
-    expect(run.previous).toBe('work');
+    expect(run.previous).toEqual(WORK);
   });
 
   it('방해금지·건너뛸 칸에서 끊기고, 한 칸뿐이면 띄우지 않는다', () => {
     const early = findMissedRun(base({ now: new Date(z('08:05')) }));
     expect(early?.slots).toEqual([z('07:00'), z('07:30')]);
     const skip = new Set([z('17:00')]);
-    expect(findMissedRun(base({ skip, filled: new Map([[z('16:30'), 'work' as Category]]) }))).toBeNull();
+    expect(findMissedRun(base({ skip, covered: new Set([z('16:30')]) }))).toBeNull();
   });
 
-  it('(CP-1) 답 없이 끝난 계획 블록 칸이 있으면 계획 카테고리를 준다', () => {
-    const planSlots = new Map<string, Category>([[z('15:00'), 'exercise']]);
-    expect(findMissedRun(base({ planSlots }))!.plan).toBe('exercise');
+  it('(CP-1) 답 없이 끝난 계획 블록 칸이 있으면 계획 항목을 준다', () => {
+    const exercise = { item_id: 'exercise', name: '운동' };
+    const planSlots = new Map<string, Candidate>([[z('15:00'), exercise]]);
+    expect(findMissedRun(base({ planSlots }))!.plan).toEqual(exercise);
   });
 });
 
@@ -106,18 +112,18 @@ describe('놓친 칸 묶음 저장', () => {
     await saveBlock(db, block({ id: 'f1', kind: 'focus', deleted: true, start_at: z('16:00'), end_at: z('17:00') }));
     const withPlan = (await loadMissedRun(db, NOW, SEOUL, NIGHT, null))!;
     expect(withPlan.slots[0]).toBe(z('13:30'));
-    expect(withPlan.plan).toBe('work');
-    expect(withPlan.previous).toBe('sleep');
+    expect(withPlan.plan).toEqual(WORK); // 옛 업무 계획 블록 → 일(F2, R23)
+    expect(withPlan.previous).toEqual({ item_id: 'rest', name: '쉼' }); // 옛 수면 답 → 쉼
   });
 
-  it('한 카테고리로 한 번에 채우고(batch), 따로 채울게요 뒤에는 같은 칸을 다시 묻지 않는다', async () => {
+  it('한 항목으로 한 번에 채우고(batch, 저장한 칸을 돌려줌), 따로 채울게요 뒤에는 같은 칸을 다시 묻지 않는다', async () => {
     const { db, slot } = await setup();
     await slot('16:00', 'work');
     const run = (await loadMissedRun(db, NOW, SEOUL, NIGHT, null))!;
     expect(run.slots).toEqual([z('16:30'), z('17:00'), z('17:30')]);
-    await fillRun(db, run, 'work', NOW);
-    const rows = await db.all<{ source: string }>('SELECT source FROM slot WHERE source = ?', ['batch']);
-    expect(rows).toHaveLength(3);
+    const saved = await fillRun(db, run, 'meal', NOW);
+    expect(saved.map((a) => a.slot_start)).toEqual(run.slots);
+    expect(await batchStarts(db)).toEqual(run.slots);
 
     const { db: db2, slot: slot2 } = await setup();
     await slot2('16:00', 'work');
@@ -143,7 +149,7 @@ describe('놓친 칸 묶음 저장', () => {
     await startTimer(db, { kind: 'stopwatch', itemId: 'focus', now: Date.parse(z('17:40')), tz: SEOUL });
     await stopTimer(db, Date.parse(z('17:50')));
     await fillRun(db, run, 'rest', NOW);
-    expect(await db.all('SELECT slot_start FROM slot WHERE source = ?', ['batch'])).toEqual([{ slot_start: z('17:00') }]);
+    expect(await batchStarts(db)).toEqual([z('17:00')]);
   });
 });
 

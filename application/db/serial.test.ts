@@ -2,7 +2,7 @@ import { serialDb, type RawQueries } from './serial';
 import { openNodeDb } from '@/test/nodeDb';
 import { migrate } from './migrate';
 import { MIGRATIONS } from './schema';
-import { saveSlot } from './records';
+import { saveSlot } from '@/test/legacySlot';
 
 function deferred() {
   let resolve!: () => void;

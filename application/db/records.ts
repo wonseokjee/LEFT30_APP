@@ -1,4 +1,4 @@
-import type { BlockRow, Category, Db, EventRow, PlanRow, SlotRow } from './types';
+import type { BlockRow, Category, Db, EventRow, PlanRow } from './types';
 import { BUILTIN_ITEM_IDS, CATEGORIES } from './types';
 
 export type QueueKind = 'slot' | 'plan' | 'event' | 'block';
@@ -10,40 +10,6 @@ export async function enqueue(tx: Db, kind: QueueKind, payload: object): Promise
     'INSERT INTO sync_queue (kind, payload, created_at) VALUES (?, ?, ?)',
     [kind, JSON.stringify(payload), new Date().toISOString()],
   );
-}
-
-// 옛 30분 칸만 쓰는 낮은 단계 함수. 앱 코드는 기록을 record/entries.ts의 saveEntry로만 쓴다
-// (새 기록 표와 옛 칸을 함께 씀, T2). 이 두 함수는 entries.ts와 테스트(옛 버전 DB 준비)만 쓴다.
-export async function saveSlot(db: Db, slot: SlotRow): Promise<void> {
-  await saveSlots(db, [slot]);
-}
-
-export async function saveSlots(db: Db, slots: SlotRow[]): Promise<void> {
-  await db.transaction(async (tx) => {
-    for (const slot of slots) await writeSlot(tx, slot);
-  });
-}
-
-// 트랜잭션 안에서 칸 하나를 쓰고 동기화 큐에 넣는다.
-export async function writeSlot(tx: Db, slot: SlotRow): Promise<void> {
-  await tx.run(
-    `INSERT INTO slot (slot_start, tz, category, note, source, answered_at, client_updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT (slot_start) DO UPDATE SET
-       tz = excluded.tz, category = excluded.category, note = excluded.note,
-       source = excluded.source, answered_at = excluded.answered_at,
-       client_updated_at = excluded.client_updated_at`,
-    [
-      slot.slot_start,
-      slot.tz,
-      slot.category,
-      slot.note,
-      slot.source,
-      slot.answered_at,
-      slot.client_updated_at,
-    ],
-  );
-  await enqueue(tx, 'slot', slot);
 }
 
 // 하루 계획 전체를 저장한다. 계획에서 뺀 카테고리는 0으로 저장한다(삭제 없음).
@@ -133,15 +99,6 @@ export async function logEvent(db: Db, event: EventRow): Promise<void> {
     );
     if (changes > 0) await enqueue(tx, 'event', event);
   });
-}
-
-// 트랜잭션 안에서 칸과 아직 보내지 않은 큐 항목을 지운다(서버에는 삭제 API가 없다).
-// 되돌리기는 record/entries.ts의 undoEntry가 이 함수를 쓴다.
-export async function deleteSlot(tx: Db, slotStart: string): Promise<void> {
-  await tx.run('DELETE FROM slot WHERE slot_start = ?', [slotStart]);
-  await tx.run("DELETE FROM sync_queue WHERE kind = 'slot' AND json_extract(payload, '$.slot_start') = ?", [
-    slotStart,
-  ]);
 }
 
 // 회원탈퇴(DELETE /me) 성공 후 로컬 데이터를 모두 지운다. 남은 큐가 다시 로그인했을 때 재업로드되지 않게 한다.

@@ -4,7 +4,8 @@ import { Text } from '@/components/ui/Text';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useFocusEffect } from 'expo-router';
 
-import { CATEGORY_LABEL, type BlockRow, type SlotRow } from '@/db/types';
+import { CATEGORY_LABEL, type BlockRow } from '@/db/types';
+import type { Answer } from '@/record/entries';
 import { deviceTz, localParts, SLOT_MS } from '@/lib/localTime';
 import { conflictingSlots } from '@/record/blockLogic';
 import { CATEGORY_COLOR, textOn } from '@/record/categoryStyle';
@@ -59,7 +60,7 @@ export default function TodoScreen() {
   const [hasYesterday, setHasYesterday] = useState(false);
   const [edit, setEdit] = useState<{ block: BlockRow | null } | null>(null);
   const [targets, setTargets] = useState(false);
-  const [conflict, setConflict] = useState<{ block: BlockRow; slots: SlotRow[] } | null>(null);
+  const [conflict, setConflict] = useState<{ block: BlockRow; slots: (Answer & { name: string })[] } | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const busy = useRef(false);
 
@@ -360,7 +361,7 @@ function ConflictSheet({
   onClose,
 }: {
   block: BlockRow;
-  slots: SlotRow[];
+  slots: (Answer & { name: string })[];
   tz: string;
   onPick: (overwrite: boolean) => void;
   onClose: () => void;
@@ -380,7 +381,7 @@ function ConflictSheet({
           </Text>
           <Text style={styles.sheetBody} maxFontSizeMultiplier={MAX_SCALE}>
             {firstRange}
-            {more} 이미 {withRo(CATEGORY_LABEL[first.category])} 기록돼 있어요
+            {more} 이미 {withRo(first.name)} 기록돼 있어요
           </Text>
           <TouchableOpacity style={styles.sheetBtn} onPress={() => onPick(true)}>
             <Text style={styles.sheetBtnText} maxFontSizeMultiplier={MAX_SCALE}>
