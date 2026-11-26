@@ -103,7 +103,7 @@ export function studySpans(e: StudyInput, now: number): StudySpans {
     for (let i = 0; i < e.pomodoro.rounds; i++) {
       const a = activeToWall(e.start_at, pauses, i * cycle + focusMs);
       const b = activeToWall(e.start_at, pauses, (i + 1) * cycle);
-      if (a >= end) break;
+      if (a > end) break; // 휴식이 막 시작된 순간(a == end)도 휴식 단계로 본다(길이 0)
       breaks.push([a, Math.min(b, end)]);
     }
   }

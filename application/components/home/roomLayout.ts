@@ -8,8 +8,8 @@
  *   │ ▔▔▔▔▔ 책상 ▔▔▔▔▔▔▔   │  뒷다리 끝 = 바닥선 바로 아래
  *   ├─────── 바닥선(63%) ──┤
  *   │      (가구 자리)       │
- *   │       [시작]          │  묶음 아래 끝 = 탭 위 20
- *   │   오늘 지금까지 2줄    │
+ *   │   오늘 지금까지 2줄    │  줄 묶음(바닥 줄·정지 줄·막대) 아래 끝 = 버튼 위 16
+ *   │ [  시작  ][ 정지  ]   │  네모 두 버튼, 아래 끝 = 탭 위 12(디자인 리뷰 5 J13)
  *   └──────────────────────┘
  */
 
@@ -35,10 +35,10 @@ export const COLON_EM = 0.3;
 export const NUM_393 = 80;
 export const NUM_MAX = 96;
 export const SIDE = 26; // 숫자 왼쪽 여백
-export const TAB_GAP = 20; // 바닥 묶음 아래 끝 ~ 탭 위
-export const BUTTON_H = 48;
-export const BARS_H = 72; // "오늘 지금까지" 두 줄 묶음
-export const BUTTON_BARS_GAP = 22;
+export const TAB_GAP = 12; // 버튼 아래 끝 ~ 탭 위(J13)
+export const BUTTON_H = 52;
+export const BUTTON_SIDE = 16; // 두 버튼 좌우 여백, 사이 10
+export const LINES_GAP = 16; // 줄 묶음 아래 끝 ~ 버튼 위
 
 export type RoomLayout = {
   k: number; // 393 대비 비율
@@ -50,7 +50,7 @@ export type RoomLayout = {
   numLeft: number;
   cat: { right: number; height: number; sleepHeight: number };
   buttonTop: number;
-  barsTop: number;
+  linesBottom: number; // 줄 묶음 아래 끝(위에서부터). 묶음은 이 선에서 위로 쌓인다
 };
 
 export function roomLayout(width: number, height: number): RoomLayout {
@@ -73,7 +73,7 @@ export function roomLayout(width: number, height: number): RoomLayout {
   const surfaceY = Math.round(deskTop + (DESK_SEAT_Y - DESK_TOP_Y) * ds); // 윗면 안쪽
 
   const num = Math.min(NUM_MAX, Math.round(NUM_393 * k));
-  const buttonTop = height - TAB_GAP - BARS_H - BUTTON_BARS_GAP - BUTTON_H;
+  const buttonTop = height - TAB_GAP - BUTTON_H;
   return {
     k,
     room,
@@ -84,7 +84,7 @@ export function roomLayout(width: number, height: number): RoomLayout {
     numLeft: SIDE * k - (num * (DIGIT_EM - 0.56)) / 2, // 칸 안 여백만큼 당겨 첫 글자가 여백 선에서 시작
     cat: { right: 10 * k, height: 70 * k, sleepHeight: 52 * k },
     buttonTop,
-    barsTop: buttonTop + BUTTON_H + BUTTON_BARS_GAP,
+    linesBottom: buttonTop - LINES_GAP,
   };
 }
 

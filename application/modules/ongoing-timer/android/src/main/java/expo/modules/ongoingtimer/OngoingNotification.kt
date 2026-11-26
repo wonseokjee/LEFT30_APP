@@ -13,7 +13,7 @@ import org.json.JSONObject
 
 /*
  * 고정 알림 한 줄. 숫자는 시스템 크로노미터(setUsesChronometer, 남은 시간은 setChronometerCountDown)가 그려
- * 1초마다 알림을 바꾸지 않는다. 버튼은 [일시정지]/[재개] 하나(D12). 누르면 앱을 연다.
+ * 1초마다 알림을 바꾸지 않는다. 버튼은 [일시정지]/[다시 집중할게요] 하나(D12, J11). 글자는 JS가 actionLabel로 준다. 누르면 앱을 연다.
  * 안드로이드 14부터 사용자가 밀어 지울 수 있다(타이머는 계속 돈다).
  */
 object OngoingNotification {
@@ -28,6 +28,7 @@ object OngoingNotification {
     val countDown: Boolean,
     val paused: Boolean,
     val ended: Boolean,
+    val actionLabel: String,
   ) {
     fun toJson(): JSONObject = JSONObject()
       .put("title", title)
@@ -36,6 +37,7 @@ object OngoingNotification {
       .put("countDown", countDown)
       .put("paused", paused)
       .put("ended", ended)
+      .put("actionLabel", actionLabel)
 
     companion object {
       fun from(o: Map<String, Any?>) = Content(
@@ -45,6 +47,7 @@ object OngoingNotification {
         countDown = o["countDown"] as? Boolean ?: false,
         paused = o["paused"] as? Boolean ?: false,
         ended = o["ended"] as? Boolean ?: false,
+        actionLabel = o["actionLabel"] as? String ?: defaultLabel(o["paused"] as? Boolean ?: false),
       )
 
       fun fromJson(o: JSONObject) = Content(
@@ -54,7 +57,10 @@ object OngoingNotification {
         countDown = o.optBoolean("countDown"),
         paused = o.optBoolean("paused"),
         ended = o.optBoolean("ended"),
+        actionLabel = o.optString("actionLabel").ifEmpty { defaultLabel(o.optBoolean("paused")) },
       )
+
+      private fun defaultLabel(paused: Boolean) = if (paused) "다시 집중할게요" else "일시정지"
     }
   }
 
@@ -95,7 +101,7 @@ object OngoingNotification {
       .setSilent(true)
       .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-    if (!c.ended) b.addAction(0, if (c.paused) "재개" else "일시정지", button)
+    if (!c.ended) b.addAction(0, c.actionLabel, button)
     if (c.text.isNotEmpty()) b.setContentText(c.text)
     if (open != null) b.setContentIntent(open)
     if (c.chronoBase != null) {
