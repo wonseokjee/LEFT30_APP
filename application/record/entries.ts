@@ -1,7 +1,6 @@
 import { deleteSlot, writeSlot } from '@/db/records';
 import { isoToMs } from '@/db/time';
-import { TIMER_HOWS, type Db, type SlotRow } from '@/db/types';
-import { V3_CATEGORY_ITEM } from '@/db/schema';
+import { CATEGORY_ITEM, TIMER_HOWS, type Db, type SlotRow } from '@/db/types';
 import { SLOT_MS } from '@/lib/localTime';
 import { uuidv7 } from '@/lib/uuid';
 
@@ -65,8 +64,7 @@ async function putAnswer(tx: Db, slot: SlotRow): Promise<void> {
     await tx.run(
       `INSERT INTO entry (id, item_id, how, start_at, end_at, planned_end_at, tz, note, deleted, updated_at)
        VALUES (?, ?, ?, ?, ?, NULL, ?, ?, 0, ?)`,
-      // T16(v5)에서 CATEGORY_ITEM(F2)으로 바꾼다: 그 전까지 DB에는 v3 항목만 있다(work·meal·move 없음).
-      [uuidv7(s), V3_CATEGORY_ITEM[slot.category], slot.source, s, e, slot.tz, slot.note, isoToMs(slot.client_updated_at)],
+      [uuidv7(s), CATEGORY_ITEM[slot.category], slot.source, s, e, slot.tz, slot.note, isoToMs(slot.client_updated_at)],
     );
   }
 }

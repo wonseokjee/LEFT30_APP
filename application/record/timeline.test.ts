@@ -178,7 +178,7 @@ describe('DB에서 읽기', () => {
     const rows = await loadTimelineEntries(db, DAY[0], DAY[1]);
     expect(rows.map((r) => [r.name, r.how, r.pauses.length])).toEqual([
       ['운동', 'answered', 0],
-      ['집중', 'stopwatch', 1],
+      ['공부', 'stopwatch', 1],
     ]);
     const c = buildColumn({ day: DAY, tz: SEOUL, now: NOW, entries: rows });
     expect(c.blocks.map((b) => [b.from - 9 * 60, b.to - 9 * 60])).toEqual([

@@ -469,7 +469,7 @@ describe('타이머와 알림', () => {
     await startTimer(db, { kind: 'timer', itemId: 'focus', now: t(0), tz: SEOUL, minutes: 50 }); // ~11:00
     await scheduler.reschedule();
     expect(pings(fake)[0]).toBe('2026-10-21T02:30:00.000Z'); // 11:00 알림은 끝과 같은 시각이라 빠지고 11:30부터
-    expect(signals(fake)).toEqual([['2026-10-21T02:00:00.000Z', '집중 타이머 끝']]);
+    expect(signals(fake)).toEqual([['2026-10-21T02:00:00.000Z', '공부 타이머 끝']]);
   });
 
   it('뽀모도로 신호를 걸고, 일시정지하면 신호를 지우고, 재개하면 미뤄서 다시 건다', async () => {
@@ -484,7 +484,7 @@ describe('타이머와 알림', () => {
     await scheduler.reschedule();
     expect(signals(fake)).toEqual([
       ['2026-10-21T01:35:00.000Z', '휴식 시작 · 5분'],
-      ['2026-10-21T01:40:00.000Z', '집중 뽀모도로 1바퀴 끝'],
+      ['2026-10-21T01:40:00.000Z', '공부 뽀모도로 1바퀴 끝'],
     ]);
     expect(pings(fake)[0]).toBe('2026-10-21T02:00:00.000Z'); // 10:40 끝 → 11:00부터
 

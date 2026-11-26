@@ -49,11 +49,11 @@ async function addTimer(
 }
 
 describe('saveEntry: 기록 쓰기 입구(T2)', () => {
-  it('칸 하나를 30분 기록과 옛 칸에 함께 쓴다(업무 → 집중, 출처 → how)', async () => {
+  it('칸 하나를 30분 기록과 옛 칸에 함께 쓴다(업무 → 일 F2, 출처 → how)', async () => {
     const db = await setup();
     await saveEntry(db, [row('05:00', { source: 'continued', note: '메일' })]);
     expect(await entries(db)).toEqual([
-      { item_id: 'focus', how: 'continued', start_at: ms('05:00'), end_at: ms('05:30'), note: '메일' },
+      { item_id: 'work', how: 'continued', start_at: ms('05:00'), end_at: ms('05:30'), note: '메일' },
     ]);
     expect(await db.all('SELECT slot_start, category FROM slot')).toEqual([{ slot_start: T('05:00'), category: 'work' }]);
     expect(await db.all('SELECT kind FROM sync_queue')).toEqual([{ kind: 'slot' }]);
@@ -73,7 +73,7 @@ describe('saveEntry: 기록 쓰기 입구(T2)', () => {
     await addTimer(db, 't1', ms('15:00'), ms('15:47'));
     await saveEntry(db, [row('15:30')]);
     expect(await entries(db)).toEqual([
-      { item_id: 'focus', how: 'answered', start_at: ms('15:47'), end_at: ms('16:00'), note: null },
+      { item_id: 'work', how: 'answered', start_at: ms('15:47'), end_at: ms('16:00'), note: null },
     ]);
     // 옛 칸은 그대로 30분(읽는 곳이 옮겨질 때까지)
     expect(await db.all('SELECT slot_start FROM slot')).toEqual([{ slot_start: T('15:30') }]);

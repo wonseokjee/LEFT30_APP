@@ -168,6 +168,12 @@ export const MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    // 알림 답 7칸(타이머 개편 eng 리뷰 5 "v5 이전" 최종, T16). 기본 항목을 일·공부·운동·식사·이동·쉼·기타로 맞춘다.
+    // 값은 여기 적은 그대로 얼린다(db/types.ts 목록이 나중에 바뀌어도 이 이전은 바뀌지 않는다).
+    version: 5,
+    up: (tx) => migrateToV5(tx, Date.now()),
+  },
 ];
 
 /*
@@ -260,4 +266,85 @@ async function insertEntry(tx: Db, e: EntryRow): Promise<void> {
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [e.id, e.item_id, e.how, e.start_at, e.end_at, e.planned_end_at, e.tz, e.note, e.deleted, e.updated_at],
   );
+}
+
+// ── v5 ─────────────────────────────────────────────────────────
+
+const V5_TIMER_HOWS = ['stopwatch', 'pomodoro', 'timer'];
+const V5_TIMER_IN = V5_TIMER_HOWS.map((h) => `'${h}'`).join(', ');
+
+/*
+ * v5 이전 순서(eng 5 외부 검토 뒤 최종). 한 트랜잭션이고 외래 키는 바로 검사된다.
+ *  1. 기본 항목 work·meal·move(맨 위)를 넣고, focus → 공부, rest → 쉼(숨김 풂)
+ *  2. focus 아래 사용자 '공부' → focus로 합침(OV4)
+ *  3. focus 아래 사용자 '일' → 기록·계획은 work, 진행 중 타이머·지난번 칩은 focus(R28, 타이머는 늘 공부)
+ *  4. 옛 slot이 업무인 칸의 focus 답(타이머 아님) → work
+ *  5. sleep → rest, relationship → other 로 옮기고 지움
+ *  6. slot·sync_queue는 건드리지 않는다
+ */
+async function migrateToV5(tx: Db, now: number): Promise<void> {
+  for (const [id, name] of [
+    ['work', '일'],
+    ['meal', '식사'],
+    ['move', '이동'],
+  ]) {
+    await tx.run('INSERT INTO item (id, parent_id, name, hidden, updated_at) VALUES (?, NULL, ?, 0, ?)', [id, name, now]);
+  }
+  await tx.run("UPDATE item SET name = '공부', updated_at = ? WHERE id = 'focus'", [now]);
+  await tx.run("UPDATE item SET name = '쉼', hidden = 0, updated_at = ? WHERE id = 'rest'", [now]);
+
+  const userStudy = await tx.first<{ id: string }>("SELECT id FROM item WHERE parent_id = 'focus' AND name = '공부'");
+  if (userStudy) await mergeItem(tx, userStudy.id, { records: 'focus', running: 'focus' });
+  const userWork = await tx.first<{ id: string }>("SELECT id FROM item WHERE parent_id = 'focus' AND name = '일'");
+  if (userWork) await mergeItem(tx, userWork.id, { records: 'work', running: 'focus' });
+
+  const workSlots = await tx.all<{ slot_start: string }>("SELECT slot_start FROM slot WHERE category = 'work'");
+  for (const s of workSlots) {
+    const start = isoToMs(s.slot_start);
+    await tx.run(
+      `UPDATE entry SET item_id = 'work' WHERE item_id = 'focus' AND how NOT IN (${V5_TIMER_IN})
+       AND start_at >= ? AND start_at < ?`,
+      [start, start + SLOT_MS],
+    );
+  }
+
+  await mergeItem(tx, 'sleep', { records: 'rest', running: 'rest' });
+  await mergeItem(tx, 'relationship', { records: 'other', running: 'other' });
+
+}
+
+// 항목 하나를 다른 항목으로 합치고 지운다. 기록(지운 것 포함)은 records로, 진행 중 기록은 running으로.
+// plan_v3에 같은 날 두 줄이 되면 분을 더하고 앞 position을 쓴다. timer_last가 가리키면 running으로.
+async function mergeItem(tx: Db, from: string, to: { records: string; running: string }): Promise<void> {
+  await tx.run('UPDATE entry SET item_id = ? WHERE item_id = ? AND end_at IS NULL AND deleted = 0', [to.running, from]);
+  await tx.run('UPDATE entry SET item_id = ? WHERE item_id = ?', [to.records, from]);
+
+  const plans = await tx.all<{ local_date: string; target_minutes: number; position: number }>(
+    'SELECT local_date, target_minutes, position FROM plan_v3 WHERE item_id = ?',
+    [from],
+  );
+  for (const p of plans) {
+    const same = await tx.first<{ position: number }>('SELECT position FROM plan_v3 WHERE local_date = ? AND item_id = ?', [
+      p.local_date,
+      to.records,
+    ]);
+    if (same) {
+      await tx.run(
+        'UPDATE plan_v3 SET target_minutes = target_minutes + ?, position = MIN(position, ?) WHERE local_date = ? AND item_id = ?',
+        [p.target_minutes, p.position, p.local_date, to.records],
+      );
+      await tx.run('DELETE FROM plan_v3 WHERE local_date = ? AND item_id = ?', [p.local_date, from]);
+    } else {
+      await tx.run('UPDATE plan_v3 SET item_id = ? WHERE local_date = ? AND item_id = ?', [to.records, p.local_date, from]);
+    }
+  }
+
+  const prefs = await tx.first<{ value: string }>("SELECT value FROM setting WHERE key = 'timer_last'");
+  if (prefs) {
+    const v = JSON.parse(prefs.value) as { itemId?: string | null };
+    if (v.itemId === from) {
+      await tx.run("UPDATE setting SET value = ? WHERE key = 'timer_last'", [JSON.stringify({ ...v, itemId: to.running })]);
+    }
+  }
+  await tx.run('DELETE FROM item WHERE id = ?', [from]);
 }
