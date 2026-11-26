@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <receiver android:name="expo.modules.ongoingtimer.OngoingActionReceiver" android:exported="false" />
+    <receiver android:name="expo.modules.ongoingtimer.OngoingStepReceiver" android:exported="false" />
+    <service android:name="expo.modules.ongoingtimer.OngoingTaskService" android:exported="false" />
+  </application>
+</manifest>
