@@ -1,4 +1,4 @@
-import type { Category, Db } from '@/db/types';
+import type { Db } from '@/db/types';
 import { getSetting, setSetting } from '@/db/records';
 import { singleFlight } from '@/lib/singleFlight';
 import {
@@ -61,13 +61,18 @@ export function blockEndId(blockId: string): string {
 
 // 끝 알림을 걸 블록: 지우지 않았고 아직 진행 중이거나 예정된 블록.
 export async function readScheduleBlocks(db: Db, at: Date): Promise<ScheduleBlock[]> {
-  const rows = await db.all<{ id: string; category: Category; start_at: string; end_at: string }>(
-    `SELECT id, category, start_at, end_at FROM block
-      WHERE deleted = 0 AND state IN ('planned', 'active') AND end_at > ?
-      ORDER BY start_at`,
-    [at.toISOString()],
+  const rows = await db.all<{ id: string; name: string; title: string | null; start_at: number; end_at: number }>(
+    `SELECT b.id, i.name, b.title, b.start_at, b.end_at FROM block b JOIN item i ON i.id = b.item_id
+      WHERE b.deleted = 0 AND b.state IN ('planned', 'active') AND b.end_at > ?
+      ORDER BY b.start_at`,
+    [at.getTime()],
   );
-  return rows.map((r) => ({ id: r.id, category: r.category, startAt: r.start_at, endAt: r.end_at }));
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name || r.title || '',
+    startAt: new Date(r.start_at).toISOString(),
+    endAt: new Date(r.end_at).toISOString(),
+  }));
 }
 
 // 우리가 건 타이머 신호: { [key]: "fireAt|body" }. 블록 끝 알림과 같은 방식으로 바뀐 것만 고친다.

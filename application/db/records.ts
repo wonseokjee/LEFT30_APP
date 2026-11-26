@@ -13,21 +13,20 @@ export async function enqueue(tx: Db, kind: QueueKind, payload: object): Promise
 }
 
 // 블록 저장. 지우기도 deleted=true로 저장해 서버에 알린다(복원에 삭제가 없어서).
+// 큐에는 새 모양(item_id·밀리초)으로 넣는다. 서버가 받게 되는 W2까지 serverKnown이 보내지 않고 남겨 둔다.
 export async function saveBlock(db: Db, block: BlockRow): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.run(
-      `INSERT INTO block (id, kind, category, title, start_at, end_at, tz, state, ended_how,
-                          deleted, client_updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO block (id, item_id, title, start_at, end_at, tz, state, ended_how, deleted, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET
-         kind = excluded.kind, category = excluded.category, title = excluded.title,
+         item_id = excluded.item_id, title = excluded.title,
          start_at = excluded.start_at, end_at = excluded.end_at, tz = excluded.tz,
          state = excluded.state, ended_how = excluded.ended_how, deleted = excluded.deleted,
-         client_updated_at = excluded.client_updated_at`,
+         updated_at = excluded.updated_at`,
       [
         block.id,
-        block.kind,
-        block.category,
+        block.item_id,
         block.title,
         block.start_at,
         block.end_at,
@@ -35,7 +34,7 @@ export async function saveBlock(db: Db, block: BlockRow): Promise<void> {
         block.state,
         block.ended_how,
         block.deleted ? 1 : 0,
-        block.client_updated_at,
+        block.updated_at,
       ],
     );
     await enqueue(tx, 'block', block);
@@ -48,8 +47,8 @@ function toBlock(row: BlockDbRow): BlockRow {
   return { ...row, deleted: row.deleted === 1 };
 }
 
-// [from, to)와 겹치는 지우지 않은 블록, 시작 순.
-export async function blocksBetween(db: Db, from: string, to: string): Promise<BlockRow[]> {
+// [from, to)와 겹치는 지우지 않은 블록, 시작 순(UTC 밀리초).
+export async function blocksBetween(db: Db, from: number, to: number): Promise<BlockRow[]> {
   const rows = await db.all<BlockDbRow>(
     `SELECT * FROM block WHERE deleted = 0 AND start_at < ? AND end_at > ? ORDER BY start_at`,
     [to, from],
@@ -81,6 +80,7 @@ export async function wipeLocalData(db: Db): Promise<void> {
     await tx.run('DELETE FROM pomodoro');
     await tx.run('DELETE FROM entry');
     await tx.run('DELETE FROM plan_v3');
+    await tx.run('DELETE FROM block'); // 항목을 가리킨다(v6)
     await tx.run(`DELETE FROM item WHERE id NOT IN (${BUILTIN_ITEM_IDS.map(() => '?').join(', ')})`, [
       ...BUILTIN_ITEM_IDS,
     ]);

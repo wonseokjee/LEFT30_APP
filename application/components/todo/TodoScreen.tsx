@@ -4,11 +4,10 @@ import { Text } from '@/components/ui/Text';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useFocusEffect } from 'expo-router';
 
-import { CATEGORY_LABEL, type BlockRow } from '@/db/types';
+import type { BlockRow } from '@/db/types';
 import type { Answer } from '@/record/entries';
 import { deviceTz, localParts, SLOT_MS } from '@/lib/localTime';
 import { conflictingSlots } from '@/record/blockLogic';
-import { CATEGORY_COLOR, textOn } from '@/record/categoryStyle';
 import { hhmm, withRo } from '@/record/recordLogic';
 import {
   barSpan,
@@ -21,6 +20,7 @@ import {
   planBlocksOn,
   restoreBlock,
   undoCheck,
+  type NamedBlock,
   type CheckUndo,
 } from '@/record/todoLogic';
 import { afterBlockChange, getRuntime } from '@/runtime/appRuntime';
@@ -51,11 +51,11 @@ export default function TodoScreen() {
   const [now, setNow] = useState(() => new Date());
   const tz = deviceTz();
   const date = localParts(now, tz).date;
-  const [blocks, setBlocks] = useState<BlockRow[]>([]);
+  const [blocks, setBlocks] = useState<NamedBlock[]>([]);
   const [goalVersion, setGoalVersion] = useState(0);
   const [hasYesterday, setHasYesterday] = useState(false);
-  const [edit, setEdit] = useState<{ block: BlockRow | null } | null>(null);
-  const [conflict, setConflict] = useState<{ block: BlockRow; slots: (Answer & { name: string })[] } | null>(null);
+  const [edit, setEdit] = useState<{ block: NamedBlock | null } | null>(null);
+  const [conflict, setConflict] = useState<{ block: NamedBlock; slots: (Answer & { name: string })[] } | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const busy = useRef(false);
 
@@ -113,7 +113,7 @@ export default function TodoScreen() {
     }
   };
 
-  const remove = (b: BlockRow) => {
+  const remove = (b: NamedBlock) => {
     setEdit(null);
     void run(async () => {
       const db = getRuntime().db;
@@ -122,16 +122,16 @@ export default function TodoScreen() {
     });
   };
 
-  const check = (b: BlockRow, overwrite: boolean) => {
+  const check = (b: NamedBlock, overwrite: boolean) => {
     setConflict(null);
     void run(async () => {
       const db = getRuntime().db;
       const undo: CheckUndo = await checkBlock(db, b, new Date(), overwrite);
-      return { text: `${withRo(CATEGORY_LABEL[b.category])} 기록`, undo: () => undoCheck(db, undo, new Date()) };
+      return { text: `${b.name} 기록`, undo: () => undoCheck(db, undo, new Date()) };
     });
   };
 
-  const onCircle = async (b: BlockRow) => {
+  const onCircle = async (b: NamedBlock) => {
     if (!canCheck(b, new Date())) return;
     try {
       const slots = await conflictingSlots(getRuntime().db, b);
@@ -155,11 +155,10 @@ export default function TodoScreen() {
   const [, month, day] = date.split('-').map(Number);
   const weekday = WEEKDAY[localParts(now, tz).weekday];
 
-  const row = (b: BlockRow) => {
-    const color = CATEGORY_COLOR[b.category];
+  const row = (b: NamedBlock) => {
     const done = isChecked(b);
-    const ended = Date.parse(b.end_at) <= now.getTime();
-    const live = !ended && Date.parse(b.start_at) <= now.getTime();
+    const ended = b.end_at <= now.getTime();
+    const live = !ended && b.start_at <= now.getTime();
     const status = done ? '체크됨' : ended ? '끝남, 두 번 눌러 체크' : live ? '진행 중' : '예정';
     return (
       <Swipeable
@@ -180,19 +179,18 @@ export default function TodoScreen() {
             onPress={() => onCircle(b)}
             accessibilityRole='checkbox'
             accessibilityState={{ checked: done, disabled: !done && !ended }}
-            accessibilityLabel={`${range(b)} ${CATEGORY_LABEL[b.category]}, ${status}`}
+            accessibilityLabel={`${range(b)} ${b.name}, ${status}`}
           >
-            <View style={[styles.check, done && { backgroundColor: color, borderColor: color }]}>
-              {done && <Text style={{ color: textOn(color), fontSize: 14 }}>✓</Text>}
+            <View style={[styles.check, done && styles.checkOn]}>
+              {done && <Text style={styles.checkMark}>✓</Text>}
             </View>
           </TouchableOpacity>
           <TouchableOpacity style={styles.body} onPress={() => setEdit({ block: b })} accessibilityLabel={`${range(b)} 수정`}>
             <Text style={[styles.time, done && styles.dim]} maxFontSizeMultiplier={MAX_SCALE}>
               {range(b)}
             </Text>
-            <View style={[styles.dot, { backgroundColor: color }]} />
             <Text style={[styles.title, done && styles.dim]} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
-              {CATEGORY_LABEL[b.category]}
+              {b.name}
               {b.title ? ` · ${b.title}` : ''}
             </Text>
           </TouchableOpacity>
@@ -255,7 +253,7 @@ export default function TodoScreen() {
                   key={b.id}
                   style={[
                     styles.barBlock,
-                    { left: `${span.left * 100}%`, width: `${span.width * 100}%`, backgroundColor: CATEGORY_COLOR[b.category] },
+                    { left: `${span.left * 100}%`, width: `${span.width * 100}%`, },
                   ]}
                 />
               );
@@ -333,14 +331,14 @@ function ConflictSheet({
   onPick,
   onClose,
 }: {
-  block: BlockRow;
+  block: NamedBlock;
   slots: (Answer & { name: string })[];
   tz: string;
   onPick: (overwrite: boolean) => void;
   onClose: () => void;
 }) {
   const styles = useStyles();
-  const label = CATEGORY_LABEL[block.category];
+  const label = block.name;
   const first = slots[0];
   const firstRange = `${hhmm(new Date(first.slot_start), tz)}–${hhmm(new Date(Date.parse(first.slot_start) + SLOT_MS), tz)}`;
   const more = slots.length > 1 ? ` 외 ${slots.length - 1}칸이` : '이';
@@ -377,12 +375,14 @@ const useStyles = makeStyles((t) => StyleSheet.create({
   date: { color: t.text, fontSize: 18 },
   totalsText: { color: t.sub, fontSize: 14 },
   bar: { height: 12, backgroundColor: t.cell, borderRadius: 2, marginTop: 8, marginBottom: 6 },
-  barBlock: { position: 'absolute', top: 0, bottom: 0 },
+  barBlock: { position: 'absolute', top: 0, bottom: 0, backgroundColor: t.acc },
   nowLine: { position: 'absolute', top: -4, bottom: -4, width: 2, backgroundColor: t.text },
   barLabels: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 },
   barLabel: { color: t.sub, fontSize: 13 },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 52, backgroundColor: t.wall },
   checkHit: { width: 48, height: 52, justifyContent: 'center' },
+  checkOn: { backgroundColor: t.acc, borderColor: t.acc },
+  checkMark: { color: t.onAcc, fontSize: 14 },
   check: {
     width: 24,
     height: 24,

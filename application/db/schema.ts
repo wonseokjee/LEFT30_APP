@@ -1,7 +1,7 @@
 import { SLOT_MS } from '@/lib/localTime';
 import { uuidv7 } from '@/lib/uuid';
 import { isoToMs } from './time';
-import type { BlockRow, Category, Db, EntryRow, SlotRow } from './types';
+import type { Category, Db, EntryRow, SlotRow } from './types';
 
 export type Migration = {
   version: number;
@@ -174,7 +174,54 @@ export const MIGRATIONS: Migration[] = [
     version: 5,
     up: (tx) => migrateToV5(tx, Date.now()),
   },
+  {
+    // 할 일 블록을 항목으로(T9, eng 2 R7·eng 4 R18). 시각은 UTC 밀리초, 카테고리 대신 item_id(알림 답 7칸·공부 아래 항목).
+    // 옛 계획 블록만 옮긴다(옛 집중 블록은 T5부터 만들지 않고, 진행 중인 것은 v3에서 타이머가 됐다). 옛 제목은 title로 남긴다.
+    // 서버 block은 W2에서 바꾼다: 그때까지 새 블록의 큐 항목은 serverKnown이 막아 폰에 남는다.
+    version: 6,
+    up: async (tx) => {
+      await tx.exec(`
+        CREATE TABLE block_v6 (
+          id TEXT PRIMARY KEY,
+          item_id TEXT NOT NULL REFERENCES item(id),
+          title TEXT,
+          start_at INTEGER NOT NULL,
+          end_at INTEGER NOT NULL,
+          tz TEXT NOT NULL,
+          state TEXT NOT NULL,
+          ended_how TEXT,
+          deleted INTEGER NOT NULL DEFAULT 0,
+          updated_at INTEGER NOT NULL
+        ) STRICT;
+      `);
+      const old = await tx.all<V2Block>("SELECT * FROM block WHERE kind = 'plan'");
+      for (const b of old) {
+        const item = V6_CATEGORY_ITEM[b.category];
+        if (!item) continue;
+        await tx.run(
+          `INSERT INTO block_v6 (id, item_id, title, start_at, end_at, tz, state, ended_how, deleted, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [b.id, item, b.title, isoToMs(b.start_at), isoToMs(b.end_at), b.tz, b.state, b.ended_how, b.deleted, isoToMs(b.client_updated_at)],
+        );
+      }
+      await tx.exec(`
+        DROP TABLE block;
+        ALTER TABLE block_v6 RENAME TO block;
+        CREATE INDEX block_start ON block (start_at);
+      `);
+    },
+  },
 ];
+
+// v6 이전에 쓰는 옛 카테고리 → 항목(F2, 얼림).
+const V6_CATEGORY_ITEM: Record<string, string> = {
+  work: 'work',
+  self_dev: 'focus',
+  exercise: 'exercise',
+  rest: 'rest',
+  sleep: 'rest',
+  relationship: 'other',
+};
 
 /*
  * v3가 만든 기본 항목과 옛 카테고리 대응(2026-11 배포 그대로 얼림, eng 4 발견 1).
@@ -197,6 +244,21 @@ export const V3_CATEGORY_ITEM: Record<Category, (typeof V3_ITEMS)[number]['id']>
   sleep: 'sleep',
 };
 
+// v2~v5의 block 줄(v6 전 옛 모양, 이전 코드만 쓴다).
+type V2Block = {
+  id: string;
+  kind: string;
+  category: Category;
+  title: string | null;
+  start_at: string;
+  end_at: string;
+  tz: string;
+  state: string;
+  ended_how: string | null;
+  deleted: number;
+  client_updated_at: string;
+};
+
 const FOCUS_STATES_RUNNING = ['active', 'awaiting'];
 
 // v3 데이터 옮기기. 옛 계획(plan)은 옮기지 않는다(CEO 리뷰 2 "옛 계획은 무시").
@@ -212,7 +274,7 @@ async function migrateToV3(tx: Db, now: number): Promise<void> {
 
   // 진행 중(또는 끝 시트를 기다리는) 집중 블록은 진행 중 타이머 기록 하나가 된다.
   // 그 블록이 앱을 열 때 미리 채운 declared 칸은 이 기록과 겹치므로 옮기지 않는다.
-  const running = await tx.first<Omit<BlockRow, 'deleted'>>(
+  const running = await tx.first<V2Block>(
     `SELECT * FROM block WHERE kind = 'focus' AND deleted = 0 AND state IN (${FOCUS_STATES_RUNNING.map(() => '?').join(', ')})
      ORDER BY start_at DESC LIMIT 1`,
     FOCUS_STATES_RUNNING,

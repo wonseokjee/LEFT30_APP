@@ -3,7 +3,7 @@ import { Modal, Pressable, StyleSheet, TouchableOpacity, View } from 'react-nati
 import { Text } from '@/components/ui/Text';
 import { useRouter } from 'expo-router';
 
-import { ANSWER_ITEMS, CATEGORY_LABEL, type BlockRow, type Db } from '@/db/types';
+import { ANSWER_ITEMS, type BlockRow, type Db } from '@/db/types';
 import { getBlock, tzAt } from '@/db/records';
 import { answerAt, continueCandidate, coveredSlots, freeParts, saveEntry, type Answer, type Candidate } from '@/record/entries';
 import AnswerGrid from './AnswerGrid';
@@ -22,7 +22,6 @@ import {
   slotRangeLabel,
   sourceFor,
 } from '@/record/recordLogic';
-import { CATEGORY_COLOR, textOn } from '@/record/categoryStyle';
 import { afterBlockChange, getRuntime, rescheduleNow, syncNow } from '@/runtime/appRuntime';
 import { useAppStore } from '@/store/appStore';
 
@@ -234,6 +233,7 @@ function BlockEndSheet({ blockId }: { blockId: string }) {
   const close = useAppStore((s) => s.closeBlockSheet);
   const router = useRouter();
   const [block, setBlock] = useState<BlockRow | null>(null);
+  const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -243,14 +243,19 @@ function BlockEndSheet({ blockId }: { blockId: string }) {
       .then((b) => {
         // 이미 끝났거나 지운 블록이면 띄우지 않는다.
         if (!b || b.deleted || b.state === 'ended' || b.state === 'cancelled') close();
-        else setBlock(b);
+        else {
+          setBlock(b);
+          getRuntime()
+            .db.first<{ name: string }>('SELECT name FROM item WHERE id = ?', [b.item_id])
+            .then((r) => setName(r?.name ?? b.title ?? ''))
+            .catch(() => setName(b.title ?? ''));
+        }
       })
       .catch((e) => console.warn('block sheet load failed', e));
   }, [blockId, close]);
 
   if (!block || block.id !== blockId) return null;
-  const color = CATEGORY_COLOR[block.category];
-  const label = CATEGORY_LABEL[block.category];
+  const label = name;
 
   const act = async (fn: () => Promise<unknown>, after?: () => void) => {
     if (saving) return;
@@ -284,11 +289,11 @@ function BlockEndSheet({ blockId }: { blockId: string }) {
             </Text>
           )}
           <TouchableOpacity
-            style={[styles.continueButton, { backgroundColor: color }]}
+            style={styles.continueButton}
             onPress={() => act(async () => extendBlock(getRuntime().db, block, new Date(), await quiet()))}
             accessibilityLabel={`${label} 30분 더`}
           >
-            <Text style={[styles.continueText, { color: textOn(color) }]} maxFontSizeMultiplier={MAX_SCALE}>
+            <Text style={styles.continueText} maxFontSizeMultiplier={MAX_SCALE}>
               {label} 30분 더
             </Text>
           </TouchableOpacity>

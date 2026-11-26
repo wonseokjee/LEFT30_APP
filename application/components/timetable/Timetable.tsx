@@ -83,8 +83,8 @@ export default function Timetable() {
     const tDay = dayBounds(today, tz);
     const entries = await loadTimelineEntries(db, yDay[0], tDay[1]);
     const plans = (await planBlocksOn(db, today, tz)).map((b) => ({
-      start: Date.parse(b.start_at),
-      end: Date.parse(b.end_at),
+      start: b.start_at,
+      end: b.end_at,
       label: planLabel(b),
     }));
     setLoaded({

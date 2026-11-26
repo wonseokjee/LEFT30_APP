@@ -3,10 +3,9 @@ import { Modal, Pressable, StyleSheet, TouchableOpacity, View } from 'react-nati
 import { Text, TextInput } from '@/components/ui/Text';
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 
-import { CATEGORY_LABEL, type BlockRow, type Category } from '@/db/types';
-import { CATEGORY_COLOR, GRID_ORDER, textOn } from '@/record/categoryStyle';
+import AnswerGrid from '@/components/record/AnswerGrid';
 import { hhmm } from '@/record/recordLogic';
-import { BLOCK_TITLE_MAX, DAY_MIN, hm, minuteOf, savePlanBlock, setEnd, setStart } from '@/record/todoLogic';
+import { BLOCK_TITLE_MAX, DAY_MIN, hm, minuteOf, savePlanBlock, setEnd, setStart, type NamedBlock } from '@/record/todoLogic';
 import { getRuntime } from '@/runtime/appRuntime';
 import { SAVE_FAILED_TEXT } from '@/components/record/texts';
 import { makeStyles, useTheme } from '@/theme/theme';
@@ -17,9 +16,9 @@ const MAX_SCALE = 1.3;
  * Todo 계획 블록 추가·수정 시트(디자인 리뷰 DR-7·9).
  *   시작               끝
  * − 14:00 +    –    − 15:00 +     ← 30분 단위, 시각 글자를 누르면 시계 피커
- * [6칸 카테고리]
- * 이름 (선택) ______
- * [ 저장 ]                        ← 카테고리를 골라야 켜짐
+ * [알림 답 7칸]                   ← 기록 시트와 같은 부품(R18), 고른 칸은 2dp 테두리
+ * 메모 (선택) ______
+ * [ 저장 ]                        ← 칸을 골라야 켜짐
  * 지우기                           ← 수정일 때만
  */
 export default function BlockEditSheet({
@@ -36,15 +35,15 @@ export default function BlockEditSheet({
   date: string;
   tz: string;
   initial: { start: number; end: number };
-  editing: BlockRow | null;
+  editing: NamedBlock | null;
   onClose: () => void;
   onSaved: () => void;
-  onDelete: (b: BlockRow) => void;
+  onDelete: (b: NamedBlock) => void;
 }) {
   const t = useTheme();
   const styles = useStyles();
   const [range, setRange] = useState(initial);
-  const [cat, setCat] = useState<Category | null>(null);
+  const [item, setItem] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -54,11 +53,11 @@ export default function BlockEditSheet({
     setError(null);
     if (editing) {
       setRange({ start: minuteOf(editing.start_at, date, tz), end: minuteOf(editing.end_at, date, tz) });
-      setCat(editing.category);
+      setItem(editing.item_id);
       setTitle(editing.title ?? '');
     } else {
       setRange(initial);
-      setCat(null);
+      setItem(null);
       setTitle('');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -82,7 +81,7 @@ export default function BlockEditSheet({
   };
 
   const save = async () => {
-    if (!cat || saving) return;
+    if (!item || saving) return;
     setSaving(true);
     try {
       const r = await savePlanBlock(getRuntime().db, {
@@ -90,14 +89,14 @@ export default function BlockEditSheet({
         date,
         start: range.start,
         end: range.end,
-        category: cat,
+        itemId: item,
         title,
         tz,
         now: new Date(),
       });
       if (!r.ok) {
         const o = r.overlap;
-        setError(`${hhmm(new Date(o.start_at), tz)}–${hhmm(new Date(o.end_at), tz)} ${CATEGORY_LABEL[o.category]}와 겹쳐요`);
+        setError(`${hhmm(new Date(o.start_at), tz)}–${hhmm(new Date(o.end_at), tz)} 계획과 겹쳐요`);
         return;
       }
       onSaved();
@@ -143,30 +142,11 @@ export default function BlockEditSheet({
             <Text style={styles.dash}>–</Text>
             {stepper('끝', range.end, (m) => setRange((r) => setEnd(r, m)))}
           </View>
-          <View style={styles.grid}>
-            {GRID_ORDER.map((c) => {
-              const on = cat === c;
-              const color = CATEGORY_COLOR[c];
-              return (
-                <TouchableOpacity
-                  key={c}
-                  style={[styles.cell, on && { backgroundColor: color }]}
-                  onPress={() => setCat(c)}
-                  accessibilityLabel={CATEGORY_LABEL[c]}
-                  accessibilityState={{ selected: on }}
-                >
-                  <View style={[styles.dot, { backgroundColor: on ? textOn(color) : color }]} />
-                  <Text style={[styles.cellText, on && { color: textOn(color) }]} maxFontSizeMultiplier={MAX_SCALE}>
-                    {CATEGORY_LABEL[c]}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+          <AnswerGrid selected={item} onPick={(id) => setItem(id)} labelFor={(n) => n} />
           <TextInput
             style={styles.input}
             placeholderTextColor={t.sub}
-            placeholder='이름 (선택) 예: 보고서 쓰기'
+            placeholder='메모 (선택) 예: 보고서 쓰기'
             value={title}
             onChangeText={setTitle}
             maxLength={BLOCK_TITLE_MAX}
@@ -177,7 +157,7 @@ export default function BlockEditSheet({
               {error}
             </Text>
           )}
-          <TouchableOpacity style={[styles.save, !cat && styles.off]} disabled={!cat || saving} onPress={save}>
+          <TouchableOpacity style={[styles.save, !item && styles.off]} disabled={!item || saving} onPress={save}>
             <Text style={styles.saveText} maxFontSizeMultiplier={MAX_SCALE}>
               저장
             </Text>

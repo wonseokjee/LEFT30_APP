@@ -1,4 +1,4 @@
-import { CATEGORY_LABEL, TIMER_HOWS, type BlockRow, type Db, type EntryHow, type PauseRow } from '@/db/types';
+import { TIMER_HOWS, type Db, type EntryHow, type PauseRow } from '@/db/types';
 import { localParts, MINUTE_MS } from '@/lib/localTime';
 import { emptyParts } from './entries';
 import { cycleMs, type PomodoroCfg } from './timerLogic';
@@ -224,8 +224,9 @@ export function blockAt(column: TimelineColumn, minute: number): TimelineBlock |
   return column.blocks.find((b) => b.from <= minute && minute < b.to) ?? null;
 }
 
-export function planLabel(b: Pick<BlockRow, 'title' | 'category'>): string {
-  return `계획 ${b.title ?? CATEGORY_LABEL[b.category]}`;
+// 시간표 점선 계획 상자 이름(D27): "계획 TOEIC". 항목 이름이 없으면 옛 제목.
+export function planLabel(b: { name: string; title: string | null }): string {
+  return `계획 ${b.name || b.title || ''}`.trim();
 }
 
 type EntryJoin = {

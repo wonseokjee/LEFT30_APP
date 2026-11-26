@@ -1,5 +1,3 @@
-import type { Category } from '@/db/types';
-import { CATEGORY_LABEL } from '@/db/types';
 import { localParts, MINUTE_MS, SLOT_MS } from '@/lib/localTime';
 
 /*
@@ -88,7 +86,7 @@ export function horizonDays(quiet: Quiet, budget = MAX_PINGS): number {
  */
 export type ScheduleBlock = {
   id: string;
-  category: Category;
+  name: string; // 블록 항목 이름(옛 블록은 메모)
   startAt: string; // UTC ISO
   endAt: string; // UTC ISO
 };
@@ -105,7 +103,7 @@ function hhmmAt(instant: number, tz: string): string {
 }
 
 export function blockEndBody(b: ScheduleBlock, tz: string): string {
-  return `${CATEGORY_LABEL[b.category]} ${hhmmAt(Date.parse(b.startAt), tz)}–${hhmmAt(Date.parse(b.endAt), tz)} 끝`;
+  return `${b.name} ${hhmmAt(Date.parse(b.startAt), tz)}–${hhmmAt(Date.parse(b.endAt), tz)} 끝`;
 }
 
 /*

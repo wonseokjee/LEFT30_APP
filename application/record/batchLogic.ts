@@ -1,4 +1,4 @@
-import { CATEGORY_ITEM, type BlockRow, type Db } from '@/db/types';
+import type { BlockRow, Db } from '@/db/types';
 import { blocksBetween, getSetting, logEvent, setSetting } from '@/db/records';
 import { coveredSlots, saveEntry, type Answer, type Candidate } from './entries';
 import { localParts, SLOT_MS } from '@/lib/localTime';
@@ -75,7 +75,7 @@ export async function loadMissedRun(
   const lasts = await lastRecords(db, Date.parse(from), Date.parse(to));
   const skip = new Set(await deferredSlots(db));
   const planSlots = new Map<string, Candidate>();
-  for (const b of await blocksBetween(db, from, to)) {
+  for (const b of await blocksBetween(db, Date.parse(from), Date.parse(to))) {
     if (b.state === 'cancelled') continue;
     const target = isMissedPlan(b) ? 'plan' : 'skip';
     for (const s of blockSlots(b, b.tz)) {
@@ -102,16 +102,16 @@ async function lastRecords(db: Db, from: number, to: number): Promise<Map<string
   return out;
 }
 
-// 계획 블록의 옛 카테고리 → 새 칸 항목(F2, R23).
+// 계획 블록의 항목과 이름.
 async function planItem(db: Db, b: BlockRow): Promise<Candidate> {
-  const id = CATEGORY_ITEM[b.category];
+  const id = b.item_id;
   const row = await db.first<{ name: string }>('SELECT name FROM item WHERE id = ?', [id]);
   return { item_id: id, name: row?.name ?? id };
 }
 
-// 답 없이 끝난 계획 블록만 묶음에 넣는다. 집중 블록과 진행 중·답한 계획 블록 칸은 블록이 맡는다.
+// 답 없이 끝난 계획 블록만 묶음에 넣는다. 진행 중·답한 계획 블록 칸은 블록이 맡는다.
 function isMissedPlan(b: BlockRow): boolean {
-  return b.kind === 'plan' && b.state === 'ended' && b.ended_how === 'no_answer';
+  return b.state === 'ended' && b.ended_how === 'no_answer';
 }
 
 // 묶음 전체를 한 항목으로, 한 트랜잭션으로 채운다. 시트가 떠 있는 동안 다른 길로 기록된 칸은 덮지 않는다.

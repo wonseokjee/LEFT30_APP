@@ -1,4 +1,4 @@
-import type { BlockRow, Category, Db } from '@/db/types';
+import type { BlockRow, Db } from '@/db/types';
 import { blocksBetween, getBlock, logEvent, saveBlock } from '@/db/records';
 import { answersIn, undoEntry, type Answer } from './entries';
 import { localParts, MINUTE_MS } from '@/lib/localTime';
@@ -34,9 +34,9 @@ export function shiftDate(date: string, days: number): string {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
-// 그날 시각(분). 다음 날 0시면 1440.
-export function minuteOf(iso: string, date: string, tz: string): number {
-  const p = localParts(new Date(iso), tz);
+// 그날 시각(분). 다음 날 0시면 1440. at은 UTC 밀리초.
+export function minuteOf(at: number, date: string, tz: string): number {
+  const p = localParts(new Date(at), tz);
   return p.date === date ? p.minuteOfDay : p.date > date ? DAY_MIN : 0;
 }
 
@@ -44,12 +44,20 @@ export function hm(minute: number): string {
   return `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
 }
 
-// 그날의 계획 블록(지우지 않고 집중에 밀리지 않은 것), 시간순.
-export async function planBlocksOn(db: Db, date: string, tz: string): Promise<BlockRow[]> {
-  const from = atLocal(date, 0, tz).toISOString();
-  const to = atLocal(date, DAY_MIN, tz).toISOString();
+// 블록 + 항목 이름(화면 표시용).
+export type NamedBlock = BlockRow & { name: string };
+
+// 그날 시작한 계획 블록(지우지 않고 취소되지 않은 것), 시간순, 항목 이름과 함께.
+export async function planBlocksOn(db: Db, date: string, tz: string): Promise<NamedBlock[]> {
+  const from = atLocal(date, 0, tz).getTime();
+  const to = atLocal(date, DAY_MIN, tz).getTime();
   const rows = await blocksBetween(db, from, to);
-  return rows.filter((b) => b.kind === 'plan' && b.state !== 'cancelled' && b.start_at >= from);
+  const names = new Map(
+    (await db.all<{ id: string; name: string }>('SELECT id, name FROM item')).map((i) => [i.id, i.name]),
+  );
+  return rows
+    .filter((b) => b.state !== 'cancelled' && b.start_at >= from)
+    .map((b) => ({ ...b, name: names.get(b.item_id) ?? '' }));
 }
 
 // 추가 시트 기본값: 시작은 다음 빈 30분, 끝은 시작 + 1시간(자정까지).
@@ -60,7 +68,7 @@ export function defaultRange(
   tz: string,
 ): { start: number; end: number } {
   const today = localParts(now, tz).date;
-  let start = today === date ? minuteOf(nextBoundary(now, tz).toISOString(), date, tz) : 9 * 60;
+  let start = today === date ? minuteOf(nextBoundary(now, tz).getTime(), date, tz) : 9 * 60;
   const busy = blocks.map((b) => [minuteOf(b.start_at, date, tz), minuteOf(b.end_at, date, tz)]);
   for (let moved = true; moved; ) {
     moved = false;
@@ -96,7 +104,7 @@ function stateFor(start: Date, end: Date, now: Date): Pick<BlockRow, 'state' | '
   return { state: 'planned', ended_how: null };
 }
 
-function overlaps(b: Pick<BlockRow, 'start_at' | 'end_at'>, start: string, end: string): boolean {
+function overlaps(b: Pick<BlockRow, 'start_at' | 'end_at'>, start: number, end: number): boolean {
   return b.start_at < end && b.end_at > start;
 }
 
@@ -110,7 +118,7 @@ export async function savePlanBlock(
     date: string;
     start: number;
     end: number;
-    category: Category;
+    itemId: string; // 알림 답 7칸 또는 공부 아래 항목(R18)
     title: string;
     tz: string;
     now: Date;
@@ -119,10 +127,8 @@ export async function savePlanBlock(
   const { date, tz, now } = params;
   const start = atLocal(date, params.start, tz);
   const end = atLocal(date, params.end, tz);
-  const startIso = start.toISOString();
-  const endIso = end.toISOString();
-  const others = (await blocksBetween(db, startIso, endIso)).filter(
-    (b) => b.kind === 'plan' && b.state !== 'cancelled' && b.id !== params.id,
+  const others = (await blocksBetween(db, start.getTime(), end.getTime())).filter(
+    (b) => b.state !== 'cancelled' && b.id !== params.id,
   );
   if (others.length > 0) return { ok: false, overlap: others[0] };
 
@@ -132,15 +138,14 @@ export async function savePlanBlock(
   const answered = before?.ended_how === 'answer' || before?.ended_how === 'checked';
   const block: BlockRow = {
     id: before?.id ?? uuidv4(),
-    kind: 'plan',
-    category: params.category,
+    item_id: params.itemId,
     title: title.length > 0 ? title : null,
-    start_at: startIso,
-    end_at: endIso,
+    start_at: start.getTime(),
+    end_at: end.getTime(),
     tz,
     ...(before && answered ? { state: before.state, ended_how: before.ended_how } : stateFor(start, end, now)),
     deleted: false,
-    client_updated_at: now.toISOString(),
+    updated_at: now.getTime(),
   };
   await saveBlock(db, block);
   await logEvent(db, {
@@ -154,13 +159,13 @@ export async function savePlanBlock(
 
 // 지우기(DR-9). 이미 저장된 실제 기록 칸은 남긴다. 되돌리기는 지우기 전 행으로 다시 저장한다.
 export async function deletePlanBlock(db: Db, block: BlockRow, now: Date): Promise<BlockRow> {
-  await saveBlock(db, { ...block, deleted: true, client_updated_at: now.toISOString() });
+  await saveBlock(db, { ...block, deleted: true, updated_at: now.getTime() });
   await logEvent(db, { id: uuidv4(), type: 'plan_block_set', ts: now.toISOString(), props: { action: 'delete' } });
   return block;
 }
 
 export async function restoreBlock(db: Db, block: BlockRow, now: Date): Promise<void> {
-  await saveBlock(db, { ...block, deleted: false, client_updated_at: now.toISOString() });
+  await saveBlock(db, { ...block, deleted: false, updated_at: now.getTime() });
 }
 
 // CP-3 어제 가져오기: 어제 계획 블록을 같은 시각으로 오늘에 복사. 오늘 블록과 겹치면 뺀다.
@@ -178,26 +183,23 @@ export async function importYesterday(
   for (const b of source) {
     const start = atLocal(today, minuteOf(b.start_at, yesterday, b.tz), tz);
     const end = atLocal(today, minuteOf(b.end_at, yesterday, b.tz), tz);
-    const startIso = start.toISOString();
-    const endIso = end.toISOString();
-    if (existing.some((e) => overlaps(e, startIso, endIso))) {
+    if (existing.some((e) => overlaps(e, start.getTime(), end.getTime()))) {
       skipped++;
       continue;
     }
     const copy: BlockRow = {
       id: uuidv4(),
-      kind: 'plan',
-      category: b.category,
+      item_id: b.item_id,
       title: b.title,
-      start_at: startIso,
-      end_at: endIso,
+      start_at: start.getTime(),
+      end_at: end.getTime(),
       tz,
       ...stateFor(start, end, now),
       deleted: false,
-      client_updated_at: now.toISOString(),
+      updated_at: now.getTime(),
     };
     await saveBlock(db, copy);
-    existing.push(copy);
+    existing.push({ ...copy, name: b.name });
     added++;
   }
   if (added > 0) {
@@ -213,7 +215,7 @@ export async function importYesterday(
 
 // 체크할 수 있는 블록: 끝났고 아직 답하지 않은 것(DR-3). 진행 중·미래 블록은 반응 없음.
 export function canCheck(block: BlockRow, now: Date): boolean {
-  if (Date.parse(block.end_at) > now.getTime()) return false;
+  if (block.end_at > now.getTime()) return false;
   return block.ended_how !== 'answer' && block.ended_how !== 'checked';
 }
 
@@ -240,7 +242,7 @@ export async function checkBlock(db: Db, block: BlockRow, now: Date, overwrite: 
 
 export async function undoCheck(db: Db, undo: CheckUndo, now: Date): Promise<void> {
   for (const { saved, previous } of undo.slots) await undoEntry(db, saved, previous);
-  await saveBlock(db, { ...undo.block, client_updated_at: now.toISOString() });
+  await saveBlock(db, { ...undo.block, updated_at: now.getTime() });
 }
 
 // 하루 막대(06–24)에서 블록 위치(0~1).

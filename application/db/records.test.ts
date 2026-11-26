@@ -11,6 +11,7 @@ import {
   wipeLocalData,
 } from './records';
 import { saveSlot } from '@/test/legacySlot';
+import { newBlock } from '@/test/legacyBlock';
 
 async function setup() {
   const db = openNodeDb();
@@ -74,26 +75,27 @@ describe('블록 저장 (E1)', () => {
   it('저장할 때마다 스냅숏을 큐에 넣고, 겹치는 구간의 지우지 않은 블록만 돌려준다', async () => {
     const db = openNodeDb();
     await migrate(db, MIGRATIONS);
-    await saveBlock(db, base);
-    await saveBlock(db, { ...base, id: 'p2', start_at: '2026-10-21T10:00:00.000Z', end_at: '2026-10-21T11:00:00.000Z' });
+    await saveBlock(db, newBlock(base));
+    await saveBlock(db, newBlock({ ...base, id: 'p2', start_at: '2026-10-21T10:00:00.000Z', end_at: '2026-10-21T11:00:00.000Z' }));
 
     // 06:00–06:30(UTC)과 겹치는 것은 p1뿐, 07:00에 끝나는 p1은 07:00–08:00과 겹치지 않는다.
-    expect((await blocksBetween(db, '2026-10-21T06:00:00.000Z', '2026-10-21T06:30:00.000Z')).map((b) => b.id)).toEqual(['p1']);
-    expect(await blocksBetween(db, '2026-10-21T07:00:00.000Z', '2026-10-21T08:00:00.000Z')).toEqual([]);
+    const t = (iso: string) => Date.parse(iso);
+    expect((await blocksBetween(db, t('2026-10-21T06:00:00.000Z'), t('2026-10-21T06:30:00.000Z'))).map((b) => b.id)).toEqual(['p1']);
+    expect(await blocksBetween(db, t('2026-10-21T07:00:00.000Z'), t('2026-10-21T08:00:00.000Z'))).toEqual([]);
 
     // 지우기는 deleted=true 저장. 조회에서 빠지고 큐에는 지운 스냅숏이 간다.
-    await saveBlock(db, { ...base, deleted: true, client_updated_at: '2026-10-21T01:00:00.000Z' });
-    expect((await blocksBetween(db, '2026-10-21T00:00:00.000Z', '2026-10-22T00:00:00.000Z')).map((b) => b.id)).toEqual(['p2']);
+    await saveBlock(db, newBlock({ ...base, deleted: true, client_updated_at: '2026-10-21T01:00:00.000Z' }));
+    expect((await blocksBetween(db, t('2026-10-21T00:00:00.000Z'), t('2026-10-22T00:00:00.000Z'))).map((b) => b.id)).toEqual(['p2']);
     expect(await getBlock(db, 'p1')).toMatchObject({ deleted: true });
     const queued = await db.all<{ kind: string; payload: string }>('SELECT kind, payload FROM sync_queue ORDER BY id');
     expect(queued.map((q) => q.kind)).toEqual(['block', 'block', 'block']);
-    expect(JSON.parse(queued[2].payload)).toMatchObject({ id: 'p1', deleted: true });
+    expect(JSON.parse(queued[2].payload)).toMatchObject({ id: 'p1', item_id: 'work', deleted: true });
   });
 
   it('회원탈퇴 정리에서 블록도 지운다', async () => {
     const db = openNodeDb();
     await migrate(db, MIGRATIONS);
-    await saveBlock(db, base);
+    await saveBlock(db, newBlock(base));
     await wipeLocalData(db);
     expect(await db.all('SELECT id FROM block')).toEqual([]);
   });

@@ -74,23 +74,23 @@ export type PlanRow = {
   client_updated_at: string;
 };
 
-// 서버 block.entity와 같다. 상태 기계는 server/src/Entity/block.entity.ts 참고.
-export type BlockKind = 'focus' | 'plan';
+// 할 일 계획 블록(v6, T9 R7·R18). 상태 기계는 record/blockLogic.ts. 시각은 UTC 밀리초.
+// 고르는 것은 알림 답 7칸과 공부 아래 항목(item_id). title은 옛 블록 제목을 잃지 않으려고 남긴 메모.
+// 서버 block은 아직 옛 모양(kind·category·ISO)이라 새 모양은 W2까지 큐에 남는다(sync/serverKnown.ts).
 export type BlockState = 'planned' | 'active' | 'awaiting' | 'ended' | 'cancelled';
 export type BlockEndHow = 'answer' | 'extend' | 'end_now' | 'no_answer' | 'checked';
 
 export type BlockRow = {
   id: string;
-  kind: BlockKind;
-  category: Category;
+  item_id: string;
   title: string | null;
-  start_at: string; // UTC ISO
-  end_at: string; // UTC ISO
+  start_at: number;
+  end_at: number;
   tz: string;
   state: BlockState;
   ended_how: BlockEndHow | null;
   deleted: boolean;
-  client_updated_at: string;
+  updated_at: number;
 };
 
 /*

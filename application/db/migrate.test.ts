@@ -3,8 +3,9 @@ import { initDb, LocalMigrationError, migrate } from './migrate';
 import { MIGRATIONS, V3_ITEMS, type Migration } from './schema';
 import { blocksBetween, saveBlock, wipeLocalData } from './records';
 import { saveSlot } from '@/test/legacySlot';
+import { newBlock, saveOldBlock, type OldBlock } from '@/test/legacyBlock';
 import { answersIn, continueCandidate } from '@/record/entries';
-import { SYSTEM_ITEMS, type BlockRow, type SlotRow } from './types';
+import { SYSTEM_ITEMS, type SlotRow } from './types';
 
 const version = async (db: ReturnType<typeof openNodeDb>) =>
   (await db.first<{ user_version: number }>('PRAGMA user_version'))!.user_version;
@@ -58,9 +59,9 @@ describe('로컬 SQLite 마이그레이션(R1)', () => {
     expect(await migrate(db, MIGRATIONS)).toEqual({ from: 1, to: MIGRATIONS.length });
     expect(await db.all('SELECT id, kind FROM sync_queue')).toEqual([{ id: 2, kind: 'slot' }]);
 
-    await saveBlock(db, {
+    await saveBlock(db, newBlock({
       id: 'b1',
-      kind: 'focus',
+      kind: 'plan',
       category: 'work',
       title: null,
       start_at: '2026-10-21T01:00:00.000Z',
@@ -70,12 +71,12 @@ describe('로컬 SQLite 마이그레이션(R1)', () => {
       ended_how: null,
       deleted: false,
       client_updated_at: '2026-10-21T01:00:00.000Z',
-    });
+    }));
     expect(await db.all('SELECT id, kind FROM sync_queue ORDER BY id')).toEqual([
       { id: 2, kind: 'slot' },
       { id: 3, kind: 'block' },
     ]);
-    expect(await blocksBetween(db, '2026-10-21T00:00:00.000Z', '2026-10-22T00:00:00.000Z')).toHaveLength(1);
+    expect(await blocksBetween(db, Date.parse('2026-10-21T00:00:00.000Z'), Date.parse('2026-10-22T00:00:00.000Z'))).toHaveLength(1);
   });
 
   it('실패한 버전은 통째로 롤백되고 데이터와 버전은 그대로다', async () => {
@@ -122,7 +123,7 @@ describe('v3: 항목·기록·멈춤·목표 표(eng 리뷰 2 R7, eng 리뷰 3 R
   const upTo = (v: number) => MIGRATIONS.filter((m) => m.version <= v);
   const ms = (iso: string) => Date.parse(iso);
   const T = (hhmm: string) => `2026-11-18T${hhmm}:00.000Z`;
-  const block = (patch: Partial<BlockRow>): BlockRow => ({
+  const block = (patch: Partial<OldBlock>): OldBlock => ({
     id: 'b1',
     kind: 'focus',
     category: 'work',
@@ -183,7 +184,7 @@ describe('v3: 항목·기록·멈춤·목표 표(eng 리뷰 2 R7, eng 리뷰 3 R
   it('진행 중 집중 블록은 진행 중 타이머 기록이 되고, 그 블록의 declared 칸은 옮기지 않는다', async () => {
     const db = openNodeDb();
     await migrate(db, upTo(2));
-    await saveBlock(db, block({}));
+    await saveOldBlock(db, block({}));
     await saveSlot(db, at(T('00:30'), { category: 'work', source: 'answered' })); // 블록 앞
     await saveSlot(db, at(T('01:00'), { category: 'work', source: 'declared' })); // 블록 안, 앱 열 때 채움
     await saveSlot(db, at(T('01:30'), { category: 'work', source: 'declared' }));
@@ -200,8 +201,8 @@ describe('v3: 항목·기록·멈춤·목표 표(eng 리뷰 2 R7, eng 리뷰 3 R
   it('끝난 집중 블록과 계획 블록은 옮기지 않는다(끝난 칸은 이미 slot에 있음)', async () => {
     const db = openNodeDb();
     await migrate(db, upTo(2));
-    await saveBlock(db, block({ state: 'ended', ended_how: 'answer' }));
-    await saveBlock(db, block({ id: 'p1', kind: 'plan', state: 'active' }));
+    await saveOldBlock(db, block({ state: 'ended', ended_how: 'answer' }));
+    await saveOldBlock(db, block({ id: 'p1', kind: 'plan', state: 'active' }));
     await saveSlot(db, at(T('01:00'), { category: 'work', source: 'declared' }));
 
     await migrate(db, upTo(4));
@@ -494,5 +495,49 @@ describe('R22: 실제 모양 v4 DB를 v5로 올린 뒤 답 읽기·후보', () =
     // 진행 중 타이머는 공부로 옮겨지고(R28) 그 뒤 칸을 덮는다
     expect(await db.first("SELECT item_id FROM entry WHERE id = 'run'")).toEqual({ item_id: 'focus' });
     expect(await continueCandidate(db, T('03:00'))).toBeNull();
+  });
+});
+
+describe('v6: 할 일 블록을 항목으로(T9 R7·R18)', () => {
+  const upTo = (v: number) => MIGRATIONS.filter((m) => m.version <= v);
+  const old = (patch: Partial<OldBlock>): OldBlock => ({
+    id: 'p1',
+    kind: 'plan',
+    category: 'self_dev',
+    title: '보고서',
+    start_at: '2026-11-18T01:00:00.000Z',
+    end_at: '2026-11-18T02:00:00.000Z',
+    tz: 'Asia/Seoul',
+    state: 'ended',
+    ended_how: 'checked',
+    deleted: false,
+    client_updated_at: '2026-11-18T02:10:00.000Z',
+    ...patch,
+  });
+
+  it('계획 블록은 항목(F2)·밀리초로 옮기고 제목은 메모로 남긴다. 옛 집중 블록은 옮기지 않는다', async () => {
+    const db = openNodeDb();
+    await migrate(db, upTo(5));
+    await saveOldBlock(db, old({}));
+    await saveOldBlock(db, old({ id: 'p2', category: 'sleep', title: null, deleted: true }));
+    await saveOldBlock(db, old({ id: 'f1', kind: 'focus', category: 'work' }));
+    await migrate(db, MIGRATIONS);
+    expect(await db.all('SELECT * FROM block ORDER BY id')).toEqual([
+      {
+        id: 'p1',
+        item_id: 'focus',
+        title: '보고서',
+        start_at: Date.parse('2026-11-18T01:00:00.000Z'),
+        end_at: Date.parse('2026-11-18T02:00:00.000Z'),
+        tz: 'Asia/Seoul',
+        state: 'ended',
+        ended_how: 'checked',
+        deleted: 0,
+        updated_at: Date.parse('2026-11-18T02:10:00.000Z'),
+      },
+      expect.objectContaining({ id: 'p2', item_id: 'rest', deleted: 1 }),
+    ]);
+    // 옛 큐 항목은 그대로(옛 모양이라 서버가 받는다)
+    expect((await db.all<{ kind: string }>('SELECT kind FROM sync_queue')).length).toBe(3);
   });
 });

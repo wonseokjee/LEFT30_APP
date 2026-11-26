@@ -3,6 +3,7 @@ import { migrate } from '@/db/migrate';
 import { MIGRATIONS } from '@/db/schema';
 import { saveBlock } from '@/db/records';
 import { saveAnswer } from '@/test/legacySlot';
+import { newBlock, type OldBlock } from '@/test/legacyBlock';
 import type { BlockRow, Category } from '@/db/types';
 import { ALL_DAYS } from '@/scheduler/plan';
 import { deferRun, fillRun, findMissedRun, loadMissedRun } from './batchLogic';
@@ -54,7 +55,8 @@ const batchStarts = (db: ReturnType<typeof openNodeDb>) =>
     .all<{ start_at: number }>("SELECT start_at FROM entry WHERE how = 'batch' ORDER BY start_at")
     .then((rows) => rows.map((r) => new Date(r.start_at).toISOString()));
 
-const block = (extra: Partial<BlockRow>): BlockRow => ({
+const block = (extra: Partial<OldBlock>): BlockRow =>
+  newBlock({
   id: 'b1',
   kind: 'plan',
   category: 'work',
@@ -67,7 +69,7 @@ const block = (extra: Partial<BlockRow>): BlockRow => ({
   deleted: false,
   client_updated_at: z('12:00'),
   ...extra,
-});
+  });
 
 describe('(E4) 놓친 칸 묶음 찾기', () => {
   it('최근 10칸(5시간)까지만 묶고, 바로 앞 기록을 그대로 계속 후보로 준다', () => {
@@ -105,11 +107,12 @@ describe('놓친 칸 묶음 저장', () => {
     const { db, slot } = await setup();
     await slot('13:00', 'sleep');
     await saveBlock(db, block({ id: 'p1' }));
-    await saveBlock(db, block({ id: 'f1', kind: 'focus', start_at: z('16:00'), end_at: z('17:00'), ended_how: 'end_now' }));
+    // 16:00–17:00에 답한 계획 블록(체크됨): 그 칸은 블록이 맡아 묶음에서 빠진다
+    await saveBlock(db, block({ id: 'f1', start_at: z('16:00'), end_at: z('17:00'), ended_how: 'checked' }));
     const run = (await loadMissedRun(db, NOW, SEOUL, NIGHT, null))!;
     expect(run.slots).toEqual([z('17:00'), z('17:30')]);
 
-    await saveBlock(db, block({ id: 'f1', kind: 'focus', deleted: true, start_at: z('16:00'), end_at: z('17:00') }));
+    await saveBlock(db, block({ id: 'f1', deleted: true, start_at: z('16:00'), end_at: z('17:00') }));
     const withPlan = (await loadMissedRun(db, NOW, SEOUL, NIGHT, null))!;
     expect(withPlan.slots[0]).toBe(z('13:30'));
     expect(withPlan.plan).toEqual(WORK); // 옛 업무 계획 블록 → 일(F2, R23)

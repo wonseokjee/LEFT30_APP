@@ -3,7 +3,6 @@ import { migrate } from '@/db/migrate';
 import { MIGRATIONS } from '@/db/schema';
 import { getBlock } from '@/db/records';
 import { answerRows, saveAnswer } from '@/test/legacySlot';
-import type { BlockRow } from '@/db/types';
 import { conflictingSlots } from './blockLogic';
 import {
   atLocal,
@@ -32,8 +31,8 @@ const z = (hhmmKst: string, day = 21) => {
 async function setup() {
   const db = openNodeDb();
   await migrate(db, MIGRATIONS);
-  const add = (date: string, start: number, end: number, category: BlockRow['category'] = 'work', now = NOW) =>
-    savePlanBlock(db, { date, start: start * 60, end: end * 60, category, title: '', tz: SEOUL, now });
+  const add = (date: string, start: number, end: number, itemId = 'work', now = NOW) =>
+    savePlanBlock(db, { date, start: start * 60, end: end * 60, itemId, title: '', tz: SEOUL, now });
   return { db, add };
 }
 
@@ -46,7 +45,7 @@ describe('시각 계산', () => {
 
   it('(DR-7) 기본값은 다음 빈 30분부터 1시간, 시작과 끝은 따로 움직인다', () => {
     expect(defaultRange([], TODAY, NOW, SEOUL)).toEqual({ start: 14 * 60, end: 15 * 60 });
-    const busy = [{ start_at: z('14:00'), end_at: z('16:00') }];
+    const busy = [{ start_at: Date.parse(z('14:00')), end_at: Date.parse(z('16:00')) }];
     expect(defaultRange(busy, TODAY, NOW, SEOUL)).toEqual({ start: 16 * 60, end: 17 * 60 });
 
     const r = { start: 14 * 60, end: 15 * 60 };
@@ -62,11 +61,11 @@ describe('계획 블록 저장', () => {
   it('미래 블록은 planned, 다른 계획 블록과 겹치면 저장하지 않는다', async () => {
     const { db, add } = await setup();
     const r = await add(TODAY, 14, 16);
-    expect(r.ok && r.block).toMatchObject({ state: 'planned', start_at: z('14:00'), end_at: z('16:00') });
+    expect(r.ok && r.block).toMatchObject({ state: 'planned', start_at: Date.parse(z('14:00')), end_at: Date.parse(z('16:00')) });
     const clash = await add(TODAY, 15, 17, 'exercise');
-    expect(clash).toMatchObject({ ok: false, overlap: { start_at: z('14:00') } });
+    expect(clash).toMatchObject({ ok: false, overlap: { start_at: Date.parse(z('14:00')) } });
     expect(await add(TODAY, 16, 17)).toMatchObject({ ok: true });
-    expect((await planBlocksOn(db, TODAY, SEOUL)).map((b) => b.start_at)).toEqual([z('14:00'), z('16:00')]);
+    expect((await planBlocksOn(db, TODAY, SEOUL)).map((b) => b.start_at)).toEqual([Date.parse(z('14:00')), Date.parse(z('16:00'))]);
   });
 
   it('지나간 시각이면 바로 끝난 블록이 되어 체크할 수 있고, 지우면 목록에서 빠졌다가 되돌린다', async () => {
@@ -91,12 +90,12 @@ describe('계획 블록 저장', () => {
       date: TODAY,
       start: 15 * 60,
       end: 17 * 60,
-      category: 'work',
+      itemId: 'work',
       title: ' 보고서 ',
       tz: SEOUL,
       now: NOW,
     });
-    expect(edit).toMatchObject({ ok: true, block: { id: r.block.id, title: '보고서', end_at: z('17:00') } });
+    expect(edit).toMatchObject({ ok: true, block: { id: r.block.id, title: '보고서', end_at: Date.parse(z('17:00')) } });
   });
 });
 
@@ -106,13 +105,13 @@ describe('(CP-3) 어제 가져오기', () => {
     const yesterday = new Date(z('08:00', 20));
     await add('2026-10-20', 9, 11, 'work', yesterday);
     await add('2026-10-20', 19, 20, 'exercise', yesterday);
-    await add(TODAY, 19, 21, 'relationship');
+    await add(TODAY, 19, 21, 'meal');
 
     expect(await importYesterday(db, TODAY, SEOUL, NOW)).toEqual({ added: 1, skipped: 1 });
     const today = await planBlocksOn(db, TODAY, SEOUL);
-    expect(today.map((b) => [b.start_at, b.category, b.state])).toEqual([
-      [z('09:00'), 'work', 'ended'],
-      [z('19:00'), 'relationship', 'planned'],
+    expect(today.map((b) => [new Date(b.start_at).toISOString(), b.item_id, b.name, b.state])).toEqual([
+      [z('09:00'), 'work', '일', 'ended'],
+      [z('19:00'), 'meal', '식사', 'planned'],
     ]);
   });
 });
