@@ -17,7 +17,6 @@ import {
   savePlanBlock,
   setEnd,
   setStart,
-  totalsLine,
   undoCheck,
 } from './todoLogic';
 
@@ -152,20 +151,3 @@ describe('(DR-3) 직접 체크', () => {
   });
 });
 
-describe('(DR-4·5) 총량 한 줄', () => {
-  it('블록 합이 목표보다 크거나 목표가 없으면 목표를 블록 합으로 올리고 0h는 뺀다', () => {
-    const block = (category: BlockRow['category'], s: string, e: string) =>
-      ({ category, start_at: z(s), end_at: z(e) }) as BlockRow;
-    const lines = totalsLine(
-      [
-        { category: 'work', target_minutes: 360 },
-        { category: 'rest', target_minutes: 0 },
-      ],
-      [block('work', '09:00', '12:00'), block('exercise', '19:00', '20:30')],
-    );
-    expect(lines).toEqual([
-      { category: 'exercise', target: 90, planned: 90 },
-      { category: 'work', target: 360, planned: 180 },
-    ]);
-  });
-});

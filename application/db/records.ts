@@ -12,34 +12,6 @@ export async function enqueue(tx: Db, kind: QueueKind, payload: object): Promise
   );
 }
 
-// 하루 계획 전체를 저장한다. 계획에서 뺀 카테고리는 0으로 저장한다(삭제 없음).
-export async function savePlan(
-  db: Db,
-  localDate: string,
-  targets: Partial<Record<Category, number>>,
-  clientUpdatedAt: string,
-): Promise<void> {
-  await db.transaction(async (tx) => {
-    for (const category of CATEGORIES) {
-      const row: PlanRow = {
-        local_date: localDate,
-        category,
-        target_minutes: targets[category] ?? 0,
-        client_updated_at: clientUpdatedAt,
-      };
-      await tx.run(
-        `INSERT INTO plan (local_date, category, target_minutes, client_updated_at)
-         VALUES (?, ?, ?, ?)
-         ON CONFLICT (local_date, category) DO UPDATE SET
-           target_minutes = excluded.target_minutes,
-           client_updated_at = excluded.client_updated_at`,
-        [row.local_date, row.category, row.target_minutes, row.client_updated_at],
-      );
-      await enqueue(tx, 'plan', row);
-    }
-  });
-}
-
 // 블록 저장. 지우기도 deleted=true로 저장해 서버에 알린다(복원에 삭제가 없어서).
 export async function saveBlock(db: Db, block: BlockRow): Promise<void> {
   await db.transaction(async (tx) => {

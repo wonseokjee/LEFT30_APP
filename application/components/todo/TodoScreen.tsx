@@ -16,22 +16,18 @@ import {
   checkBlock,
   defaultRange,
   deletePlanBlock,
-  hours,
   importYesterday,
   isChecked,
   planBlocksOn,
-  planRowsOn,
   restoreBlock,
-  totalsLine,
   undoCheck,
   type CheckUndo,
-  type TotalLine,
 } from '@/record/todoLogic';
 import { afterBlockChange, getRuntime } from '@/runtime/appRuntime';
 import { useAppStore } from '@/store/appStore';
 import { SAVE_FAILED_TEXT } from '@/components/record/texts';
 import BlockEditSheet from './BlockEditSheet';
-import PlanTargetSheet from './PlanTargetSheet';
+import GoalSection from './GoalSection';
 import { makeStyles } from '@/theme/theme';
 
 const MAX_SCALE = 1.3;
@@ -43,7 +39,7 @@ type Toast = { text: string; undo?: () => Promise<void> };
 /*
  * Todo 탭(디자인 리뷰 DR-3·4·9·10).
  * 11월 12일 (수)
- * 목표 업무 6h (3h 정함) · 운동 1h ›         ← 누르면 총량 목표 시트
+ * 오늘 목표 / TOEIC 40m / 1h / + 목표       ← 목표 줄(T9, GoalSection)
  * ▓▓▓        ▓▓▓|         ▓▓               ← 하루 막대 06–24, 흰 세로줄 = 지금
  * ◉ 09:00–11:00 ● 업무 · 메일·회의           ← 체크됨(흐리게)
  * ○ 14:00–16:00 ● 업무 · 보고서 쓰기         ← 끝났으면 원을 눌러 체크, 줄을 누르면 수정, 왼쪽으로 밀면 지우기
@@ -56,10 +52,9 @@ export default function TodoScreen() {
   const tz = deviceTz();
   const date = localParts(now, tz).date;
   const [blocks, setBlocks] = useState<BlockRow[]>([]);
-  const [totals, setTotals] = useState<TotalLine[]>([]);
+  const [goalVersion, setGoalVersion] = useState(0);
   const [hasYesterday, setHasYesterday] = useState(false);
   const [edit, setEdit] = useState<{ block: BlockRow | null } | null>(null);
-  const [targets, setTargets] = useState(false);
   const [conflict, setConflict] = useState<{ block: BlockRow; slots: (Answer & { name: string })[] } | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const busy = useRef(false);
@@ -73,7 +68,7 @@ export default function TodoScreen() {
     (async () => {
       const list = await planBlocksOn(db, day, tz);
       setBlocks(list);
-      setTotals(totalsLine(await planRowsOn(db, day), list));
+      setGoalVersion((v) => v + 1);
       if (list.length === 0) {
         const [y, m, d] = day.split('-').map(Number);
         const yesterday = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
@@ -160,15 +155,6 @@ export default function TodoScreen() {
   const [, month, day] = date.split('-').map(Number);
   const weekday = WEEKDAY[localParts(now, tz).weekday];
 
-  const totalsText =
-    totals.length === 0
-      ? '목표 정하기 ›'
-      : '목표 ' +
-        totals
-          .map((l) => `${CATEGORY_LABEL[l.category]} ${hours(l.target)}${l.planned > 0 ? ` (${hours(l.planned)} 정함)` : ''}`)
-          .join(' · ') +
-        ' ›';
-
   const row = (b: BlockRow) => {
     const color = CATEGORY_COLOR[b.category];
     const done = isChecked(b);
@@ -220,11 +206,7 @@ export default function TodoScreen() {
       <Text style={styles.date} maxFontSizeMultiplier={MAX_SCALE}>
         {month}월 {day}일 ({weekday})
       </Text>
-      <TouchableOpacity style={styles.totals} onPress={() => setTargets(true)}>
-        <Text style={styles.totalsText} maxFontSizeMultiplier={MAX_SCALE}>
-          {totalsText}
-        </Text>
-      </TouchableOpacity>
+      <GoalSection date={date} version={goalVersion} onToast={setToast} />
 
       {failed ? (
         // 읽기 실패(D30): 그 자리에 한 줄 + [다시 시도]
@@ -308,15 +290,6 @@ export default function TodoScreen() {
           void afterBlockChange().then(load);
         }}
         onDelete={remove}
-      />
-      <PlanTargetSheet
-        visible={targets}
-        date={date}
-        onClose={() => setTargets(false)}
-        onSaved={() => {
-          setTargets(false);
-          load();
-        }}
       />
       {conflict && <ConflictSheet {...conflict} tz={tz} onPick={(o) => check(conflict.block, o)} onClose={() => setConflict(null)} />}
 
@@ -402,7 +375,6 @@ function ConflictSheet({
 const useStyles = makeStyles((t) => StyleSheet.create({
   container: { flex: 1, backgroundColor: t.wall, paddingHorizontal: 16, paddingTop: 16 },
   date: { color: t.text, fontSize: 18 },
-  totals: { minHeight: 44, justifyContent: 'center', marginBottom: 8 },
   totalsText: { color: t.sub, fontSize: 14 },
   bar: { height: 12, backgroundColor: t.cell, borderRadius: 2, marginTop: 8, marginBottom: 6 },
   barBlock: { position: 'absolute', top: 0, bottom: 0 },

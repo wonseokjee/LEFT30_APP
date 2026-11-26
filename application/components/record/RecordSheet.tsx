@@ -10,9 +10,7 @@ import AnswerGrid from './AnswerGrid';
 import { logPingAnswered } from '@/scheduler/pingEvents';
 import { deferRun, fillRun, type MissedRun } from '@/record/batchLogic';
 import { acceptSame, type MorningOffer } from '@/record/morningPlan';
-import { ROW_ORDER as PLAN_ORDER } from '@/record/planVsActual';
-import { hours } from '@/record/todoLogic';
-import PlanTargetSheet from '@/components/todo/PlanTargetSheet';
+import { goalTime } from '@/components/todo/GoalSection';
 import { answerBlock, extendBlock } from '@/record/blockLogic';
 import { deviceTz, SLOT_MS } from '@/lib/localTime';
 import { readPause, readQuiet } from '@/scheduler/scheduler';
@@ -53,15 +51,16 @@ export default function RecordSheet() {
 /*
  * 아침 계획 제안(재출시 설계 E1):
  *   오늘 계획
- *   업무 6h · 운동 1h            ← 어제 값(어제 계획, 없으면 어제 기록)
+ *   TOEIC 1h · 공부 2h           ← 어제 목표 줄(없으면 어제 타이머 공부, R11)
  *   [어제와 동일]
- *   [새로 짜기]                  ← 총량 스테퍼 시트(D11)
- * 어제 값이 없으면 바로 새로 짜기 시트. 바깥을 누르면 닫히고 그날은 다시 묻지 않는다.
+ *   [새로 짜기]                  ← 할 일 탭의 목표 추가 시트(D4)
+ * 어제 값이 없으면 바로 할 일 탭 추가 시트. 바깥을 누르면 닫히고 그날은 다시 묻지 않는다.
  */
 function MorningSheet({ offer }: { offer: MorningOffer }) {
   const styles = useStyles();
   const close = useAppStore((s) => s.closeMorningSheet);
-  const [custom, setCustom] = useState(offer.kind === 'new');
+  const openGoalAdd = useAppStore((s) => s.openGoalAdd);
+  const router = useRouter();
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const done = () => {
@@ -69,13 +68,19 @@ function MorningSheet({ offer }: { offer: MorningOffer }) {
     useAppStore.getState().bumpBlocks();
     void syncNow();
   };
+  // [새로 짜기]: 할 일 탭을 열고 목표 추가 시트를 띄운다(D4).
+  const custom = () => {
+    close();
+    openGoalAdd();
+    router.navigate('/(tabs)/todo');
+  };
+  useEffect(() => {
+    if (offer.kind === 'new') custom();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offer.kind]);
 
-  if (custom || offer.kind === 'new') {
-    return <PlanTargetSheet visible date={offer.date} from='morning' onClose={close} onSaved={done} />;
-  }
-  const summary = PLAN_ORDER.filter((c) => (offer.targets[c] ?? 0) > 0)
-    .map((c) => `${CATEGORY_LABEL[c]} ${hours(offer.targets[c] ?? 0)}`)
-    .join(' · ');
+  if (offer.kind === 'new') return null;
+  const summary = offer.goals.map((g) => `${g.name} ${goalTime(g.target_minutes)}`).join(' · ');
   const same = async () => {
     if (saving) return;
     setSaving(true);
@@ -111,7 +116,7 @@ function MorningSheet({ offer }: { offer: MorningOffer }) {
               어제와 동일
             </Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.endButton} onPress={() => setCustom(true)} accessibilityLabel='새로 짜기'>
+          <TouchableOpacity style={styles.endButton} onPress={custom} accessibilityLabel='새로 짜기'>
             <Text style={styles.cellText} maxFontSizeMultiplier={MAX_SCALE}>
               새로 짜기
             </Text>

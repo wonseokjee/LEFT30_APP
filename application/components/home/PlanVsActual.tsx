@@ -1,15 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Text } from '@/components/ui/Text';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 
-import { deviceTz, localParts, MINUTE_MS } from '@/lib/localTime';
+import { deviceTz, MINUTE_MS } from '@/lib/localTime';
 import { homeBars, loadPva, noteHomeViewed, type Pva } from '@/record/planVsActual';
 import { durationText } from '@/record/timerHome';
 import { getRuntime } from '@/runtime/appRuntime';
 import { readQuiet } from '@/scheduler/scheduler';
 import { useAppStore } from '@/store/appStore';
-import PlanTargetSheet from '@/components/todo/PlanTargetSheet';
 import { makeStyles } from '@/theme/theme';
 
 const MAX_SCALE = 1.3;
@@ -19,7 +18,7 @@ const MAX_SCALE = 1.3;
  *   오늘 지금까지
  *   영어  ▓▓▓▓▓░░░  40분 · 계획 1시간      ← 목표 줄만, 셋 이상이면 진행률 높은 두 개
  *   집중  ▓▓▓░░░░░  30분 · 계획 1시간
- * 목표가 없으면 "오늘 계획 없음 ›" 한 줄(누르면 목표 정하기). 사실만 말하고 재촉하지 않는다.
+ * 목표가 없으면 "오늘 계획 없음 ›" 한 줄(누르면 할 일 탭의 목표 추가 시트, D4). 사실만 말하고 재촉하지 않는다.
  */
 export default function PlanVsActual() {
   const styles = useStyles();
@@ -28,7 +27,8 @@ export default function PlanVsActual() {
   const sheetSlot = useAppStore((s) => s.sheetSlot);
   const sheetBatch = useAppStore((s) => s.sheetBatch);
   const [pva, setPva] = useState<Pva | null>(null);
-  const [planning, setPlanning] = useState(false);
+  const openGoalAdd = useAppStore((s) => s.openGoalAdd);
+  const router = useRouter();
   const [failed, setFailed] = useState(false);
 
   const load = useCallback(() => {
@@ -100,22 +100,19 @@ export default function PlanVsActual() {
           ))}
         </>
       ) : (
-        <TouchableOpacity style={styles.linkHit} onPress={() => setPlanning(true)} accessibilityRole='link'>
+        <TouchableOpacity
+          style={styles.linkHit}
+          onPress={() => {
+            openGoalAdd();
+            router.navigate('/(tabs)/todo');
+          }}
+          accessibilityRole='link'
+        >
           <Text style={styles.link} maxFontSizeMultiplier={MAX_SCALE}>
             오늘 계획 없음 ›
           </Text>
         </TouchableOpacity>
       )}
-      <PlanTargetSheet
-        visible={planning}
-        date={localParts(new Date(), deviceTz()).date}
-        from='home'
-        onClose={() => setPlanning(false)}
-        onSaved={() => {
-          setPlanning(false);
-          load();
-        }}
-      />
     </View>
   );
 }

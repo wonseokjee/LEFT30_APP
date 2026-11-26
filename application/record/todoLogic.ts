@@ -1,5 +1,4 @@
-import type { BlockRow, Category, Db, PlanRow } from '@/db/types';
-import { CATEGORIES } from '@/db/types';
+import type { BlockRow, Category, Db } from '@/db/types';
 import { blocksBetween, getBlock, logEvent, saveBlock } from '@/db/records';
 import { answersIn, undoEntry, type Answer } from './entries';
 import { localParts, MINUTE_MS } from '@/lib/localTime';
@@ -242,34 +241,6 @@ export async function checkBlock(db: Db, block: BlockRow, now: Date, overwrite: 
 export async function undoCheck(db: Db, undo: CheckUndo, now: Date): Promise<void> {
   for (const { saved, previous } of undo.slots) await undoEntry(db, saved, previous);
   await saveBlock(db, { ...undo.block, client_updated_at: now.toISOString() });
-}
-
-export type TotalLine = { category: Category; target: number; planned: number };
-
-/*
- * DR-4·5 총량 한 줄. Todo 블록은 총량 목표 안에 든다. 블록 합이 목표보다 크거나 목표가 없으면
- * 목표를 블록 합으로 올려 보여 준다(저장한 목표는 그대로). 0h 카테고리는 뺀다. 분 단위.
- */
-export function totalsLine(plan: Pick<PlanRow, 'category' | 'target_minutes'>[], blocks: BlockRow[]): TotalLine[] {
-  const planned = new Map<Category, number>();
-  for (const b of blocks) {
-    const min = (Date.parse(b.end_at) - Date.parse(b.start_at)) / MINUTE_MS;
-    planned.set(b.category, (planned.get(b.category) ?? 0) + min);
-  }
-  const target = new Map(plan.map((p) => [p.category, p.target_minutes]));
-  return CATEGORIES.map((c) => {
-    const p = planned.get(c) ?? 0;
-    return { category: c, target: Math.max(target.get(c) ?? 0, p), planned: p };
-  }).filter((l) => l.target > 0);
-}
-
-// "6h", "1.5h"
-export function hours(minutes: number): string {
-  return `${Math.round((minutes / 60) * 10) / 10}h`;
-}
-
-export async function planRowsOn(db: Db, date: string): Promise<PlanRow[]> {
-  return db.all<PlanRow>('SELECT * FROM plan WHERE local_date = ?', [date]);
 }
 
 // 하루 막대(06–24)에서 블록 위치(0~1).

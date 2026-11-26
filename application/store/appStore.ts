@@ -32,6 +32,10 @@ interface AppState {
   sheetMorning: MorningOffer | null;
   openMorningSheet: (offer: MorningOffer) => void;
   closeMorningSheet: () => void;
+  // 목표 추가 시트를 열어 달라는 요청(아침 제안 [새로 짜기], 홈 "오늘 계획 없음", D4). 할 일 탭이 받아 연다.
+  goalAdd: boolean;
+  openGoalAdd: () => void;
+  closeGoalAdd: () => void;
   // 블록이 바뀔 때마다 올린다. Home·Todo가 다시 읽는다.
   blockVersion: number;
   bumpBlocks: () => void;
@@ -59,6 +63,9 @@ export const useAppStore = create<AppState>((set) => ({
   sheetMorning: null,
   openMorningSheet: (offer) => set({ sheetMorning: offer }),
   closeMorningSheet: () => set({ sheetMorning: null }),
+  goalAdd: false,
+  openGoalAdd: () => set({ goalAdd: true }),
+  closeGoalAdd: () => set({ goalAdd: false }),
   blockVersion: 0,
   bumpBlocks: () => set((s) => ({ blockVersion: s.blockVersion + 1 })),
   lastSaved: null,

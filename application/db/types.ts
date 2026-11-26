@@ -138,9 +138,6 @@ export const CATEGORY_ITEM: Record<Category, SystemItemId> = {
   relationship: 'other',
 };
 
-// T9 전 홈 막대 목표(eng 5 R29): 옛 plan·할 일 블록 중 업무·자기개발만 공부 줄 목표로 센다. 나머지는 그리지 않는다.
-export const GOAL_ITEM: Partial<Record<Category, SystemItemId>> = { work: 'focus', self_dev: 'focus' };
-
 export type ItemRow = {
   id: string; // 기본 항목은 SystemItemId, 사용자 항목은 uuid v7
   parent_id: string | null;
