@@ -2697,7 +2697,7 @@ History: none
 - **S8 관측**: 없음(이벤트 추가 없음). OV5 측정과 무관.
 - **S9 배포**: 앱만. 서버 변경 없음.
 - **S10 장기**: 주간·과목별 공부 통계 화면은 범위 밖.
-- **S11 디자인**: 디자인 리뷰 5(2026-11-26)가 정함: `left30-visual.md` 4.3f J1~J11(큰 숫자 폭, 바닥 시:분:초, 라벨 이름만 줄임, 휴식 숫자 같은 색, [다시 집중할게요], 정지 줄 세 줄, 큰 숫자 폰 글자 무시, 버튼 폭 늘림, "타이머 공부", 24시간제, 알림 버튼 말). 남은 확인: 360×640·1.3배 실기기에서 정지 줄 세 줄 높이, 고정 알림 버튼 글자 잘림.
+- **S11 디자인**: 디자인 리뷰 5(2026-11-26)가 정함: `left30-visual.md` 4.3f J1~J12(책상 370·캣타워 없음, 큰 숫자 폭, 바닥 시:분:초, 라벨 이름만 줄임, 휴식 숫자 같은 색, [다시 집중할게요], 정지 줄 세 줄, 큰 숫자 폰 글자 무시, 버튼 폭 늘림, "타이머 공부", 24시간제, 알림 버튼 말). 남은 확인: 360×640·1.3배 실기기에서 정지 줄 세 줄 높이, 고정 알림 버튼 글자 잘림.
 
 ### 0I. 순서 (사람 / CC)
 1. 계산 함수(이번 집중·휴식, 오늘 합계) + 테스트 (~3시간 / ~15분)
@@ -2839,11 +2839,11 @@ History: none
 | CEO Review | `/plan-ceo-review` | Scope & strategy | 4 | CLEAR (2026-11-25) | mode: SELECTIVE_EXPANSION, 결정 15(S1~S10, E1 더함, E2·E3 안 함), 0 critical gaps. 공부 시간·휴식·지금 집중 |
 | Outside Review | codex(gpt-6-astra) + Claude 에이전트 | Independent 2nd opinion | 7 | completed (2026-11-25) | CEO 4: Codex 7, Claude(native) 7(+1 낮음). 자정 → S9, 마지막 휴식 → S10, 나머지는 계산 규칙·남는 위험으로 |
 | Eng Review | `/plan-eng-review` | Architecture & tests (required) | 5 | ISSUES OPEN (2026-11-24) | 5회(T19) 뒤 CEO 4가 계산·화면을 바꿈 → eng 확인 필요(focusMs 한 함수, 끝 뒤 pause, 합계 캐시) |
-| Design Review | `/plan-design-review` | UI/UX gaps | 5 | ISSUES OPEN (2026-11-26) | score: 4/10 → 7/10, 11 decisions(J1~J11, `left30-visual.md` 4.3f). Pass 4 = 7은 사용자가 받아들인 8칸 숫자 겹침(J1) |
+| Design Review | `/plan-design-review` | UI/UX gaps | 5 | CLEAR (2026-11-26) | score: 4/10 → 8/10, 12 decisions(J1~J12, `left30-visual.md` 4.3f). J12: 책상 370 가운데, 캣타워 없음 |
 | DX Review | `/plan-devex-review` | Developer experience gaps | 0 | — | — |
 
 - **OUTSIDE COVERAGE:** codex(gpt-6-astra), plan-review(CEO 4), completed, 7 findings. 첫 실행은 파일 읽기가 막혀 문서·코드를 프롬프트에 넣어 다시 돌림. Claude 에이전트(Plan)는 native, completed, 7 findings. 범위 문서 검토 2회(6/10 → 7/10, 지적 모두 처리).
 - **CROSS-MODEL:** 겹친 것은 끝 뒤 시간이 공부에 들어감, 자정 숫자 갈림, 분 반올림 차이. Claude만 정지 줄의 뽀모도로 휴식·1분마다 알림 다시 그림·마지막 뽀모도로 휴식·크로노미터 형식을, Codex만 시계 변경·합계 캐시·휴식 중 일시정지 계산·목표 휴식 줄(목표는 이제 공부만이라 해당 없음)을 짚었다.
-- **VERDICT:** CEO CLEARED. 디자인 리뷰 5 끝(2026-11-26, 결정 다 됨, J1~J11). 다음: eng 확인 → 구현. 구현 순서는 T7' → T16 → T15·T20 → (CEO 4 화면·계산) → T21 → T18 → T9.
+- **VERDICT:** CEO CLEARED. 디자인 리뷰 5 끝(2026-11-26, 결정 다 됨, J1~J12). 다음: eng 확인 → 구현. 구현 순서는 T7' → T16 → T15·T20 → (CEO 4 화면·계산) → T21 → T18 → T9.
 
 NO UNRESOLVED DECISIONS
