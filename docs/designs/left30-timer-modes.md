@@ -2832,18 +2832,234 @@ Actual answer: A) 뺌, S7과 같게 (recommended) (CEO 4 D15, 2026-11-25)
 Accepted scope: 휴식 = 공부와 공부 사이에 쉰 시간(세 방식 같음). 휴식 합에서는 세션의 마지막 집중이 끝난 시각 뒤의 뽀모도로 휴식을 뺀다. 시간표 그림(BREAK 옅은 색)은 그대로. 테스트: 4바퀴 완주, 휴식 중 정지.
 History: none
 
+## Eng Review 6: CEO 4 계산·화면 구현 구조 (/plan-eng-review, 2026-11-26)
+
+대상: 이 문서 "CEO 리뷰 4"(S1~S11, 계산 규칙)와 `left30-visual.md` 4.3f(J1~J14). 코드 대조: `record/timerLogic.ts`, `record/timeline.ts`, `record/timerHome.ts`, `record/ongoing.ts`, `record/planVsActual.ts`, `components/timer/TimerHome.tsx`.
+
+### Scope Challenge
+- 이미 있는 것: `activeMs`(timerLogic.ts:223, 멈춤 뺀 활동), `pomodoroPhase().focusMs`(:241, 활동 시간 기준 집중), `sessionPieces`(timeline.ts:76, 뽀모도로 휴식을 벽시계 구간으로 바꿈, `activeToWall` :66), `activeMinutesIn`(:163, 하루 자르기), `loadTimelineEntries`(:191). 새 표·새 라이브러리 없이 된다.
+- 고칠 파일(추정): timerLogic.ts 또는 timeline.ts(계산), timerHome.ts(`timerView`·`clockText` 나눔·정지 줄), ongoing.ts(고정 알림), planVsActual.ts(S3), TimerHome.tsx(바닥 줄·버튼 J13·J14·큰 숫자 J7), 테스트 4개(timerHome·timeline·ongoing·planVsActual). 8개 이상 → 구조 질문.
+- 사실 정정(질문 없음): `TimelineEntry`에 `planned_end_at`이 없다(timeline.ts:28-38) → 조회에 싣는다(계획에 이미 있음). 바뀌는 행동 없음.
+
+### R30: 집중·휴식 계산의 모양
+Finding: 1, INFORMATIONAL, confidence 8/10, `record/timeline.ts:163` `activeMinutesIn`은 하루로 자르지만 뽀모도로 휴식을 넣고, `record/timerLogic.ts:241` `pomodoroPhase().focusMs`는 집중을 빼지만 활동 시간(벽시계 아님)이라 자정으로 자를 수 없음. reviewer: Claude(eng 6)
+Plan baseline: CEO 4 S1 아키텍처·계산 규칙: 숫자 함수 `focusMs` 하나 + `todayStudy(db, day, now)`, 오늘 몫만(R12), S7·S10·끝 뒤 시간 제외, 겹침 없음.
+Runtime evidence: 23:40 시작 25/5 뽀모도로를 00:10에 보면, 숫자 함수는 "집중 25분"만 알고 그중 몇 분이 어제인지 모른다. 벽시계 구간은 `sessionPieces`가 이미 휴식에 대해 만든다.
+Comparison grid:
+| 선택 | 현재(계획) | A 구간 함수 하나 | B 숫자 함수 + 날짜 자르기 따로 |
+|---|---|---|---|
+| 계산 모양 | `focusMs` 숫자 + `todayStudy` | `studySpans(e, now) → {focus: 구간[], rest: 구간[]}` 하나, 합·자르기는 구간을 더함 | `focusMs`·`restMs` 숫자 + 하루 자르기용 별도 경로 |
+| 쓰는 곳 | 큰 숫자·바닥·정지 줄·홈 막대·알림 | 같음 + 시간표 옅은 구간도 같은 구간 | 같음 |
+| 자정(R12·S9) | 미정 | 구간을 하루로 자름 | 뽀모도로만 따로 계산 |
+| S7·S10·끝 뒤 | 규칙만 | 구간 만들 때 한 번 | 함수마다 |
+| 파일 | 위 목록 | 같음(새 파일 없음, timeline.ts) | 같음 |
+Question D2:
+D2 — 집중·휴식을 '숫자'로 셀지 '시간 구간'으로 셀지 (CEO 4 계산 구조)
+Header: 계산 모양
+Options:
+A) 구간 함수 하나 (recommended)
+B) 숫자 함수 + 자르기 따로
+
+State: approved
+Actual answer: A) 구간 함수 하나 (recommended) (eng 6 D2, 2026-11-26)
+Accepted scope: `record/timeline.ts`에 `studySpans(e, now) → { focus: Span[], rest: Span[] }` 하나. 끝 = min(end_at ?? now, planned_end_at), 집중 = 활동 구간 − 뽀모도로 휴식 구간(`activeToWall`로 벽시계), 휴식 = 일시정지 ∪ 뽀모도로 휴식(겹침 없음), 마지막 집중 뒤 휴식은 rest에서 뺌(S10, 끝난 세션만), 일시정지 중 정지한 멈춤은 stopTimer가 이미 지움(S7). 하루 합계는 구간을 [0시, 다음 0시)로 잘라 더함(R12·S9). 큰 숫자·바닥·정지 줄·홈 막대(`activeMinutesIn` 대신, S3)·고정 알림·시간표 옅은 구간(`sessionPieces`)이 모두 이것을 씀. 정지 줄은 `activeMs` 대신 focus 합. 구조 기록: 고칠 파일은 위 Scope Challenge 목록 그대로, 새 파일 없음. 테스트: 아래 Section 3.
+History: none
+
+### R31: 끝난 뒤 늦게 누른 [30분 더]
+Finding: 2, INFORMATIONAL, confidence 9/10, `record/timerLogic.ts:188` `const base = Math.max(r.entry.planned_end_at, now);` 정한 끝 ~ 누른 때가 활동으로 들어감. pause 표는 `entry_id, start_at, end_at`뿐(timerLogic.ts:116)이라 "휴식에서 뺄 멈춤"을 구분할 칸이 없음. reviewer: Claude(eng 6)
+Plan baseline: CEO 4 계산 규칙(외부 검토 반영, 사용자 질문 없이 적음): 그 구간은 닫힌 pause로 넣고 휴식 합에서도 뺀다. 큰 숫자가 뛰지 않는다.
+Runtime evidence: 60분 타이머가 끝나고 끝 시트를 10분 둔 뒤 [30분 더] → 지금은 큰 숫자가 01:00:00에서 01:10:00으로 뛴다.
+Comparison grid:
+| 선택 | 현재(계획) | A 닫힌 멈춤, 휴식으로 셈 | B pause에 종류 칸 추가 |
+|---|---|---|---|
+| 그 10분 | 집중에서 빼고 휴식에서도 뺌 | 집중에서 뺌, 휴식에 들어감 | 집중·휴식 모두 뺌 |
+| 큰 숫자 | 뛰지 않음 | 뛰지 않음 | 뛰지 않음 |
+| 저장 | 미정 | `extendTimer`가 pause [정한 끝, 지금] 한 줄 | v6 이전(pause.kind) + 동기화 모양 |
+| R30 구간 함수 | approved | 그대로 | kind로 거르는 줄 하나 |
+Question D3:
+D3 — 타이머가 끝난 뒤 늦게 [30분 더]를 누르면, 그 사이 시간을 휴식으로 셀지
+Header: 늦은 연장
+Options:
+A) 휴식으로 셈 (recommended)
+B) 종류 칸 추가
+
+State: approved
+Actual answer: A) 휴식으로 셈 (recommended) (eng 6 D3, 2026-11-26)
+Accepted scope: `extendTimer`는 정한 끝이 지났으면(now > planned_end_at) 같은 트랜잭션에서 닫힌 pause [planned_end_at, now]를 넣고 planned_end_at = now + 30분. 그 구간은 집중에서 빠지고 휴식에 들어간다(R30 구간 함수 그대로, 휴식 = 공부와 공부 사이). CEO 4 계산 규칙의 "휴식 합에서도 뺌"을 이것으로 고친다. 끝 시트를 기다리는 동안(누르기 전) 큰 숫자·오늘 합계는 정한 끝에서 멈춘다(R30 끝 = min). 시간표는 그 구간을 멈춤으로 그린다(5분 넘으면 틈). 테스트: 늦은 연장 뒤 큰 숫자가 정한 끝 값에서 이어짐, 휴식에 그 구간이 들어감, 끝 전 연장은 pause를 넣지 않음.
+History: none
+
+### Section 1. 아키텍처
+- 두 모양(design-twice): A 구간 함수 하나(R30에서 고름), B 숫자 함수 + 자르기 따로. A가 자정·S7·S10·끝 뒤를 함수 하나 뒤에 숨긴다. 새 모듈은 없고 `timeline.ts`의 공개 함수가 `studySpans` 하나 늘고 `activeMinutesIn`은 그 위의 얇은 합으로 바뀐다.
+- 빨간 깃발:
+  - [INFORMATIONAL] (confidence: 9/10) `components/timer/TimerHome.tsx:136` `const phaseKey = view && running?.entry.how === 'pomodoro' ? view.label : null;` 라벨에 "18분 남음"이 붙으면 1분마다 알림을 다시 건다(두 가지 뜻을 한 글자에 실음). → `timerView`가 `phase`·`round`를 돌려주고 키는 `${phase}:${round}`. CEO 4 S7 성능에 이미 승인됨.
+  - [INFORMATIONAL] (confidence: 8/10) `record/timerHome.ts:88` `ended: seconds === 0` 남은 초로 끝을 판단 → R30의 끝 = min(지금, 정한 끝)과 같은 기준(`now >= planned_end_at`)으로. 승인됨(S7).
+  - 같은 계산 두 곳: `TimerHome.tsx:163-164` 정지 줄이 `activeMs`로 다시 계산 → `studySpans` 합으로(R30).
+- 데이터 흐름:
+```
+ entry + pause + pomodoro (SQLite)
+        │ loadTimelineEntries(오늘)  ── 앱 열 때·정지·정지 취소·자동 종료·현지 자정·blockVersion
+        ▼
+ studySpans(e, now) ─┬─ 오늘로 자름 ─ 합(지금 세션 뺀 것은 캐시) ─┬─ 바닥 "타이머 공부 · 휴식"(J2)
+                     │                                           ├─ 정지 줄 2줄(J6, 지금 세션 포함)
+                     │                                           └─ 홈 막대 actual(S3, 공부 외 항목도)
+                     └─ 지금 세션만(1초마다, 메모리) ─ 큰 숫자 이번 집중/이번 휴식(S1·S2)
+                                                     └─ 고정 알림 chronoBase(S6, 단계 전환 때만)
+```
+- 실패 하나: 오늘 합계 읽기 실패 → 바닥 줄만 "불러오지 못했어요 · 다시 시도"(D30, J2), 큰 숫자·버튼은 지금 세션 메모리 값으로 계속. 계획에 있음.
+- 자정 갱신: 1초 tick이 현지 날짜가 바뀐 것을 보면 `load()`를 다시 부른다(지금은 30분 경계만, `TimerHome.tsx:114`). 승인된 S7 성능의 구현.
+- 보안·배포: 새 입력·네트워크·스키마 없음. 앱만.
+
+### Section 2. 코드 품질
+- [INFORMATIONAL] (confidence: 9/10) `record/timerHome.ts:41` `clockText`가 타이머와 30분 알림 숫자를 함께 씀 → 타이머용 `hmsText`(늘 시:분:초)와 알림용 `clockText`(분:초)로 나눔(S11). `ongoing.ts:59` `일시정지 중 · ${clockText(shownSec)}`는 S8 "42분에서 멈춤"으로 바뀌어 clockText를 쓰지 않음.
+- [INFORMATIONAL] (confidence: 9/10) `record/timerHome.ts:115` `stopLine`은 "집중 42분 기록함" → J6 1줄 "TOEIC 00:42:10 기록"(hmsText). 2줄은 바닥 줄 함수 하나를 함께 씀.
+- [INFORMATIONAL] (confidence: 8/10) `components/timer/TimerHome.tsx:43` `const NUMBER_SCALE = 1.3;` → J7: 큰 숫자는 `allowFontScaling={false}`, 크기는 화면 폭 비례만.
+- 오류 처리: 새 읽기 하나(오늘 합계)에 catch → J2 실패 줄. 쓰기 경로는 R31의 pause 한 줄뿐(같은 트랜잭션).
+- Prior learning applied: timer-digit-count-vs-room (confidence 9/10, from 2026-11-26). 8칸 폭은 J12(책상 370·캣타워 없음)로 이미 풀림.
+
+### Section 3. 테스트
+기존 틀: jest + `node:sqlite`(`test/nodeDb.ts`). 모두 단위 테스트(순수 함수 + 실제 SQLite). E2E 없음.
+```
+CODE PATHS                                         USER FLOWS
+[+] timeline.ts studySpans (새)                     [+] 공부 중 홈
+  ├── [GAP] 스톱워치: focus = 활동, rest = 멈춤          ├── [GAP] 큰 숫자 = 이번 집중 00:42:10 (세 방식)
+  ├── [GAP] 뽀모도로: 휴식 구간이 rest, focus에서 빠짐   ├── [GAP] 일시정지 → 큰 숫자 = 이번 휴식, 라벨
+  ├── [GAP] 뽀모도로 휴식 중 멈춤: 겹쳐 세지 않음        └── [GAP] 뽀모도로 휴식 중 큰 숫자·라벨
+  ├── [GAP] 끝 = min(지금, 정한 끝)                    [+] 정지
+  ├── [GAP] S10 4바퀴 완주·휴식 중 정지: 마지막 휴식 뺌   ├── [GAP] 정지 줄 3줄 문구(J6), 1분 미만
+  └── [GAP] 하루로 자름(자정, S9 "0시부터")              ├── [GAP] 일시정지 중 정지 → 휴식에서 빠짐(S7)
+[+] timerLogic.ts extendTimer                         └── [GAP] 정지 취소 → 멈춤 되살아나 휴식에 다시
+  ├── [★★ TESTED] 끝 전 연장 timerLogic.test.ts       [+] 고정 알림
+  └── [GAP] 끝 뒤 연장: pause 한 줄(R31)                 ├── [GAP] 진행 중 chronoBase = now − 집중(위로)
+[+] timerHome.ts timerView                             ├── [GAP] 멈춤·뽀모도로 휴식: 휴식 위로, 끝 시각 줄(S8·J10)
+  └── [★★ TESTED → 고침] :59~62, 75~76 숫자·라벨        └── [GAP] 단계 키 = phase:round(1분마다 다시 걸지 않음)
+[+] planVsActual buildPva                             [+] 바닥 줄
+  └── [★★ TESTED → 고침] 뽀모도로 휴식 뺌(S3)            ├── [GAP] 알림 답 '공부'는 타이머 공부에 안 들어감(S4)
+                                                       └── [GAP] 늦은 [30분 더] 뒤 숫자가 뛰지 않음(R31)
+COVERAGE: 2/22 (기존 테스트는 고쳐야 함) | GAPS: 20, 모두 단위
+```
+더할 테스트(값 카드는 Test Plan 파일):
+- `record/timeline.test.ts`: `studySpans` 표 기반 한 묶음(스톱워치·뽀모도로·휴식 중 멈춤·끝 상한·S10 두 경우·자정 자르기), `activeMinutesIn` 기존 :137 기대값을 S3로 고침.
+- `record/timerLogic.test.ts`: 늦은 연장 pause, 끝 전 연장은 pause 없음, 일시정지 중 정지 → 취소 왕복.
+- `record/timerHome.test.ts`: 세 방식 큰 숫자·라벨·화면 읽기 표(S1·S2·뽀모도로 휴식), `hmsText`, 정지 줄 J6, 바닥 줄 "(0시부터)", 단계 키.
+- `record/ongoing.test.ts`: chronoBase·제목·끝 시각 줄(24시간제)·멈춤 줄·[다시 집중할게요].
+- `record/planVsActual.test.ts`: 오늘 공부(타이머·공부 root만) 합, 알림 답 공부 제외, 뽀모도로 휴식 뺀 막대.
+- 없어질 테스트: 없음(기대값만 고침).
+
+### Section 4. 성능
+- 오늘 합계: `loadTimelineEntries`(오늘) 한 번에 entry 수십 줄 + pause·pomodoro IN 조회 두 번. 하루 기록은 많아야 수십 줄이라 규모는 작다. `loadPva`와 같은 결과를 함께 쓰면 조회 한 번(같은 트리거에서). 1초마다는 지금 세션만 메모리 계산(DB 안 읽음). No issues found beyond 이 공유.
+
+### Outside Voice (eng 6, Codex gpt-6.2-astra, 2026-11-26, completed, 6 findings)
+승인된 동작(S2·S6·S10·S4·R30)을 바르게 만들기 위한 정정은 질문 없이 적는다. 새 선택은 R32.
+- 정정 1 (Codex 2, High, confidence 9/10) `record/timerLogic.ts:128-131` 재개할 때만 `planned_end_at`을 민다. 10:00~11:00 타이머를 10:50에 멈추고 11:10에 보면 R30의 끝 = min(지금, 정한 끝)이 휴식을 10분에서 멈추고 `ended`가 참이 된다. → 끝 상한은 **활동 끝**에만: 실제 정한 끝 = `planned_end_at + (열린 멈춤이면 now − 멈춘 시각)`. 멈춘 동안 이번 휴식은 지금까지 자라고 `ended`는 거짓(S2 그대로). 정한 끝이 지난 뒤(끝 시트 대기) 들어온 [일시정지]는 `pauseTimer`가 거절한다. 테스트: 마감 걸친 멈춤의 휴식·ended, 끝 뒤 일시정지 거절.
+- 정정 2 (Codex 3, High, 9/10) `record/ongoing.ts:86` 끝 전환은 `planned_end_at > now`일 때만 예약된다. 끝 시트 대기 중 알림을 다시 만들면 S6의 위로 세는 크로노미터가 계속 흘러 홈(01:00:00)과 알림(01:01:00)이 갈린다. → 지금 내용을 만들 때 정한 끝이 지났으면 바로 `ended: true`, `chronoBase: null`. 테스트: 마감 정각, 마감 뒤 다시 만들기.
+- 정정 3 (Codex 4, Medium, 8/10) `record/timeline.ts:76-104` 시간표는 마지막 뽀모도로 휴식(S10로 합에서 빠짐)도 옅게 그리고, 5분 넘는 멈춤은 틈으로 그린다. `{focus, rest}`만으로는 구분이 안 된다. → R30 모양을 `studySpans(e, now) → { focus, pauses, breaks }`(종류별 벽시계 구간)로, 합계용 휴식은 `restSpans()`가 pauses ∪ breaks에서 마지막 집중 뒤를 뺀다. 시간표는 종류별 구간을 그대로 쓴다. 테스트: 4바퀴 완주 → 휴식 합 0, 옅은 구간 5분.
+- 정정 4 (Codex 5, Medium, 8/10) `record/timerLogic.ts:44-56` `readRunning`은 항목 root를 모른다. 오늘 합계에 지금 세션을 메모리로 더할 때 S4 거르기(타이머 + 공부 root)를 못 한다. → 오늘 조회(`loadTimelineEntries`)에 지금 세션 줄도 들어 있으므로, 캐시에 "지금 세션이 오늘 공부에 들어가는지"를 함께 둔다. 진행분·끝난 분에 같은 거르기.
+- 확인 (Codex 6, Low) 정지 줄 3줄 "30분 알림 다시 켬"은 지금도 `after_timer_pings = 'on'`일 때만 보인다(`TimerHome.tsx:256` `note.pingsBack &&`). J6은 켜짐일 때의 모양이고, 꺼짐이면 3줄이 없다. 바뀌는 것 없음.
+
+### Outside Voice (eng 6, Claude 에이전트 Plan, native, 2026-11-26, completed, 6 findings)
+- Claude 1 (High) = Codex 2(정정 1)와 같음. 덧붙임: `ended = !paused && now >= planned_end_at`. 지금 코드는 `at = open.start_at`(`timerHome.ts:79`)으로 이 경우를 피하고 있어 계획대로면 퇴행이었다.
+- 정정 5 (Claude 2, High, 9/10) `modules/ongoing-timer/android/.../OngoingNotification.kt:98` `if (c.paused) "재개" else "일시정지"` 버튼 글자가 Kotlin에 박혀 있다. J11([다시 집중할게요])은 JS만으로 안 된다. → `OngoingContent`에 `actionLabel`을 실어 Kotlin이 그 값을 쓴다. 0I 5번에 "개발 빌드 다시 만들기(네이티브 변경, OTA 아님)"를 넣는다. S9 배포: 서버 변경 없음은 그대로, 앱은 새 빌드.
+- 정정 6 (Claude 3, Medium, 8/10) `components/timer/TimerHome.tsx:157-166` 정지 줄 글자는 `setNote`로 한 번 굳고, 캐시 다시 읽기(`load()`)는 뒤에 비동기로 돈다. "옛 캐시 + 방금 세션"이면 다시 그릴 때 두 번, "새 캐시만"이면 빠진다. → 캐시는 entry id별 합으로 두고, 정지 줄 = 캐시(그 id 제외) + `studySpans(방금 세션)` 한 식. 정지 취소 뒤 다시 정지도 같은 식. 테스트: 정지 → 캐시 갱신 뒤 숫자 같음.
+- 정정 7 (Claude 5, Medium, 9/10) `planned_end_at`이 NULL인 기록(스톱워치·알림 답, `entries.ts:66`)에 `Math.min(x, null)`은 0. → 상한 = `planned_end_at ?? Infinity`. 테스트 표에 NULL 줄.
+- 정정 8 (Claude 6, Low) 고정 알림 멈춤 중 기준: 집중 중 멈춤은 `chronoBase = open.start_at`, 뽀모도로 휴식 중 멈춤은 휴식 단계 벽시계 시작. 홈 큰 숫자와 같은 함수(`studySpans`)에서 낸다. `ongoing.test.ts`에 두 경우.
+- 받아들임 (Claude 4, Low) R31 멈춤이 5분을 넘으면 `timerCover`(`entries.ts:73-92`)가 그 구간을 덮지 않은 곳으로 봐서 알림 답이 들어갈 수 있다. 5분 넘는 보통 일시정지와 같은 동작(PAUSE 설계)이고, 바닥 "타이머 공부"는 타이머만 세므로(S4) 공부가 두 번 세지지 않는다. 바꾸지 않는다.
+
+### R32: 자동 종료와 [30분 더]가 겹칠 때
+Finding: Codex 1, High, confidence 7/10, `record/timerLogic.ts:204-211` `settleTimer`가 트랜잭션 밖에서 `const r = await readRunning(db);` 읽은 뒤 `await stopTimer(db, now, planned);`. 그사이 [30분 더]가 커밋되면 연장한 세션이 옛 끝(planned)으로 닫힌다. 원래 있던 문제, R31이 extendTimer에 쓰기를 하나 더함. reviewer: Codex(outside voice)
+Plan baseline: 없음(계획에 없음). R31 approved.
+Runtime evidence: 정적 읽기. 끝 시트를 30분 가까이 두고 [30분 더]를 누르는 순간 앱이 포그라운드 정리를 돌면 생긴다. 실제 재현은 안 함(unknown).
+Comparison grid:
+| 선택 | 현재 | A 같은 트랜잭션에서 확인 | B TODO로 미룸 |
+|---|---|---|---|
+| settleTimer | 밖에서 읽고 stopTimer | `stopTimer`에 기대값 {entryId, plannedEnd}를 넘겨 트랜잭션 안에서 다르면 아무것도 안 함 | 그대로 |
+| R31 extendTimer | approved | 그대로 | 그대로 |
+| 테스트 | 없음 | 연장 뒤 옛 끝으로 정리 시도 → 닫히지 않음 | 없음 |
+Question D4:
+D4 — 자동 종료와 [30분 더]가 거의 동시에 일어날 때 연장이 사라지는 문제를 이번에 고칠지
+Header: 종료 겹침
+Options:
+A) 이번에 고침 (recommended)
+B) TODO로 미룸
+
+State: approved
+Actual answer: A) 이번에 고침 (recommended) (eng 6 D4, 2026-11-26)
+Accepted scope: `stopTimer`가 선택 인자 `expect: { entryId, plannedEnd }`를 받아 트랜잭션 안에서 읽은 세션의 id·`planned_end_at`이 다르면 아무것도 하지 않고 null. `settleTimer`는 읽은 값으로 expect를 넘긴다. 끝 시트 [여기서 끝]도 같은 expect. 테스트: 연장 커밋 뒤 옛 끝으로 정리 시도 → 세션이 이어짐, 다른 세션이 시작된 뒤 정리 시도 → 새 세션 그대로.
+History: none
+
+### Reality rows (eng 6)
+| 전제 | 주장 | 근거 | 판정 |
+|---|---|---|---|
+| 1 | 뽀모도로 집중은 활동 시간 기준이라 시각을 모른다 | `timerLogic.ts:241-253` | 참 |
+| 2 | 시간표는 뽀모도로 휴식을 벽시계 구간으로 바꾼다 | `timeline.ts:83-92` | 참 |
+| 3 | 늦은 [30분 더]가 그 사이를 활동으로 셈 | `timerLogic.ts:188` | 참 |
+| 4 | pause 표에 종류 칸 없음 | `timerLogic.ts:116` INSERT 칸 | 참 |
+| 5 | 재개할 때만 정한 끝을 민다 | `timerLogic.ts:128-131` | 참 |
+| 6 | 알림 버튼 글자는 Kotlin | `OngoingNotification.kt:98` | 참 |
+| 7 | 정지 줄 3줄은 켜짐일 때만 | `TimerHome.tsx:256` | 참 |
+| 8 | 단계 감지가 라벨 글자 | `TimerHome.tsx:136` | 참 |
+unverified=0
+- REALITY: premise-table pass 8개 모두 근거 있음 `application/record/timerLogic.ts:241`
+- REALITY: already-done pass 2026-11-24 이후 `application/record` 커밋 없음(로컬·origin/main 모두) `application/record/timerHome.ts:41`
+- REALITY: surface-check pass 새 CLI·경로 없음. 쓰는 함수는 모두 있는 것(`activeToWall` `timeline.ts:66`) `application/record/timeline.ts:66`
+- REALITY: binding-decisions pass eng 5(공부 id = focus 유지), 디자인 4(타이머는 늘 공부)와 어긋나지 않음 `application/record/timeline.ts:32`
+- REALITY: numbers pass CC 시간은 [estimated], 화면 폭 350dp는 J1의 [measured: roomLayout.ts] `application/components/home/roomLayout.ts:1`
+- REALITY: deferred-asks pass 연결된 이슈 없음. CEO 4 S1~S11·E1과 J1~J14가 모두 아래 작업에 들어감 `docs/designs/left30-timer-modes.md:2643`
+- REALITY: pr-count pass ship-policy 없음 → PR 하나(refactor/architecture → main, TODO 3절) `TODO.md:41`
+
+### Failure modes (eng 6)
+| 경로 | 실패 | 테스트 | 처리 | 사용자가 보는 것 |
+|---|---|---|---|---|
+| 오늘 합계 읽기 | DB 오류 | 있음(계획) | catch → J2 실패 줄 | "불러오지 못했어요 · 다시 시도", 큰 숫자는 계속 |
+| 마감 걸친 멈춤 | 휴식이 멈춤 | 있음(정정 1) | 상한을 활동 끝에만 | 휴식이 계속 자람 |
+| 끝 대기 중 알림 다시 만들기 | 숫자가 흐름 | 있음(정정 2) | ended 바로 | "끝" |
+| 정지 직후 캐시 갱신 | 두 번 셈 | 있음(정정 6) | id별 캐시 | 같은 숫자 |
+| 자동 종료 ↔ 연장 | 연장 사라짐 | 있음(R32) | expect 확인 | 연장 유지 |
+| 네이티브 버튼 글자 | JS만 고침 | 실기기 | 새 개발 빌드 | [다시 집중할게요] |
+치명적 빈틈(테스트 없음 + 처리 없음 + 조용히 틀림): 0.
+
+### NOT in scope (eng 6)
+- pause 종류 칸(R31 B, 안 함).
+- 단조 시계·기기 시계 변경(CEO 4 남는 위험 그대로).
+- 홈 목표 막대를 타이머만 세게 바꾸기(J9로 이름만 나눔, T9 전에 다시 봄).
+
+### What already exists (eng 6)
+`activeMs`, `pomodoroPhase`, `activeToWall`, `sessionPieces`, `activeMinutesIn`, `loadTimelineEntries`, `stopTimer`·`cancelStop`의 droppedPause(S7), 정지 줄의 `pingsBack`, 고정 알림 단계 예약(`ongoingWithSteps`). 모두 고쳐 쓰고 새로 만들지 않는다.
+
+### Worktree parallelization (eng 6)
+한 갈래. 계산(`timeline.ts`) → 화면(`timerHome.ts`·`TimerHome.tsx`)·알림(`ongoing.ts`·Kotlin)이 모두 `studySpans`에 기대고, T15·T20과 같은 `record/` 파일을 고친다. 순서대로 한 워크트리에서.
+
+### Implementation Tasks (eng 6, "CEO 4 화면·계산" 한 칸을 대신함)
+1. `timeline.ts` `studySpans`·`restSpans`·하루 자르기(R30, 정정 1·3·7), `TimelineEntry`에 `planned_end_at`, `activeMinutesIn`·`sessionPieces`를 그 위로. 테스트 표 (CC ~20분)
+2. `timerLogic.ts`: 늦은 연장 pause(R31), 끝 뒤 일시정지 거절(정정 1), stopTimer expect(R32). 테스트 (CC ~10분)
+3. `timerHome.ts`: `hmsText`/`clockText` 나눔, `timerView`(이번 집중·이번 휴식, phase·round, ended), 정지 줄 J6, 바닥 줄 J2·S9, 화면 읽기. 테스트 (CC ~15분)
+4. `TimerHome.tsx`: 오늘 합계 id별 캐시(정정 4·6), 자정 다시 읽기, 버튼 J13·J14, 큰 숫자 J7, 단계 키, 실패 줄 (CC ~20분)
+5. `planVsActual.ts` S3(뽀모도로 휴식 뺌), 같은 조회 공유 (CC ~5분)
+6. `ongoing.ts` + `OngoingNotification.kt`: 위로 세는 크로노미터·끝 시각 줄(J10)·ended(정정 2)·멈춤 기준(정정 8)·`actionLabel`(정정 5). 개발 빌드 다시 만들고 실기기 확인 (CC ~15분 + 빌드)
+- 순서: T15·T20 뒤(같은 파일), T21 앞. 0I 순서를 이것으로 읽는다.
+
+### Completion summary (eng 6)
+- Step 0 Scope Challenge: scope accepted as-is (구조 D2 = A)
+- Architecture: 4 findings(R30 구조, 단계 키, ended 기준, 정지 줄 중복 계산)
+- Code Quality: 4 findings(clockText 나눔, 정지 줄 문구, 큰 숫자 글자 배율, 실패 줄)
+- Test Review: diagram 그림, 빈틈 20(모두 단위)
+- Performance: 1(같은 조회 공유)
+- NOT in scope / What already exists / Failure modes(치명 0): 적음
+- Outside voice: Codex 6 + Claude 6, 정정 8, 새 선택 1(R32)
+- 결정 4개(D1 대상, D2 R30, D3 R31, D4 R32), 미해결 0
+- Reality: unverified=0
+
 ## GSTACK REVIEW REPORT
 
 | Review | Trigger | Why | Runs | Status | Findings |
 |--------|---------|-----|------|--------|----------|
 | CEO Review | `/plan-ceo-review` | Scope & strategy | 4 | CLEAR (2026-11-25) | mode: SELECTIVE_EXPANSION, 결정 15(S1~S10, E1 더함, E2·E3 안 함), 0 critical gaps. 공부 시간·휴식·지금 집중 |
-| Outside Review | codex(gpt-6-astra) + Claude 에이전트 | Independent 2nd opinion | 7 | completed (2026-11-25) | CEO 4: Codex 7, Claude(native) 7(+1 낮음). 자정 → S9, 마지막 휴식 → S10, 나머지는 계산 규칙·남는 위험으로 |
-| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 5 | ISSUES OPEN (2026-11-24) | 5회(T19) 뒤 CEO 4가 계산·화면을 바꿈 → eng 확인 필요(focusMs 한 함수, 끝 뒤 pause, 합계 캐시) |
+| Outside Review | codex(gpt-6.2-astra) + Claude 에이전트 | Independent 2nd opinion | 8 | completed (2026-11-26) | eng 6: Codex 6, Claude(native) 6. 겹침 1(마감 걸친 멈춤). 정정 8, 새 선택 1(R32) |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 6 | CLEAR (2026-11-26) | eng 6: 결정 3(R30 구간 함수, R31 늦은 연장 = 휴식, R32 종료 겹침 확인), 정정 8, critical gaps 0 |
 | Design Review | `/plan-design-review` | UI/UX gaps | 5 | CLEAR (2026-11-26) | score: 4/10 → 8/10, 14 decisions(J1~J14, `left30-visual.md` 4.3f). J12: 책상 370 가운데, 캣타워 없음. J13·J14: 탭 위 네모 두 버튼, 시작 전 [정지] 꺼짐 |
 | DX Review | `/plan-devex-review` | Developer experience gaps | 0 | — | — |
 
-- **OUTSIDE COVERAGE:** codex(gpt-6-astra), plan-review(CEO 4), completed, 7 findings. 첫 실행은 파일 읽기가 막혀 문서·코드를 프롬프트에 넣어 다시 돌림. Claude 에이전트(Plan)는 native, completed, 7 findings. 범위 문서 검토 2회(6/10 → 7/10, 지적 모두 처리).
-- **CROSS-MODEL:** 겹친 것은 끝 뒤 시간이 공부에 들어감, 자정 숫자 갈림, 분 반올림 차이. Claude만 정지 줄의 뽀모도로 휴식·1분마다 알림 다시 그림·마지막 뽀모도로 휴식·크로노미터 형식을, Codex만 시계 변경·합계 캐시·휴식 중 일시정지 계산·목표 휴식 줄(목표는 이제 공부만이라 해당 없음)을 짚었다.
-- **VERDICT:** CEO CLEARED. 디자인 리뷰 5 끝(2026-11-26, 결정 다 됨, J1~J14). 다음: eng 확인 → 구현. 구현 순서는 T7' → T16 → T15·T20 → (CEO 4 화면·계산) → T21 → T18 → T9.
+- **OUTSIDE COVERAGE:** codex(gpt-6.2-astra), plan-review(eng 6), completed, 6 findings. 파일 읽기가 막혀 계획·코드를 프롬프트에 넣음. Claude 에이전트(Plan)는 native, completed, 6 findings(저장소 직접 읽음).
+- **CROSS-MODEL:** 둘 다 짚은 것은 일시정지가 정한 끝을 넘을 때 휴식이 멈추고 ended가 켜짐. Codex만 자동 종료·연장 경쟁(R32), 끝 대기 중 알림 다시 만들기, 시간표 구간 종류, 지금 세션 root 거르기를, Claude만 Kotlin 버튼 글자(새 빌드), 정지 줄 캐시 경쟁, `Math.min(null)`, 알림 멈춤 기준을 짚었다.
+- **VERDICT:** CEO + DESIGN + ENG CLEARED. 다음: 구현 T7' → T16 → T15·T20 → (CEO 4 화면·계산, eng 6 Implementation Tasks 1~6) → T21 → T18 → T9.
 
 NO UNRESOLVED DECISIONS
