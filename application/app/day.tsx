@@ -37,17 +37,19 @@ export default function DayScreen() {
   const tz = deviceTz();
   const [now, setNow] = useState(() => new Date());
   const today = localParts(now, tz).date;
-  const [first, setFirst] = useState<string | null>(null);
+  // undefined = 아직 모름. 알기 전에는 아래로 자르지 않는다(모르는 채로 오늘로 잘라 읽으면 다른 날이 그려짐).
+  const [first, setFirst] = useState<string | null | undefined>(undefined);
   const [date, setDate] = useState(() => (params.date && DATE_RE.test(params.date) ? params.date : today));
   const [day, setDay] = useState<Day | null>(null);
   const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
   const scrolled = useRef(false);
 
   // 범위(첫 기록 날 ~ 오늘)로 자른다. 잘못된 날짜 파라미터도 여기서 오늘로.
-  const lo = first ?? today;
-  const shown = date > today ? today : date < lo ? lo : date;
-  const canPrev = shown > lo;
+  const lo = first === undefined ? null : (first ?? today);
+  const shown = date > today ? today : lo !== null && date < lo ? lo : date;
+  const canPrev = lo !== null && shown > lo;
   const canNext = shown < today;
 
   useFocusEffect(
@@ -58,30 +60,50 @@ export default function DayScreen() {
     }, []),
   );
 
-  const load = useCallback(async () => {
+  // 첫 기록 날은 처음과 기록이 바뀔 때 다시 읽는다.
+  useEffect(() => {
+    if (sheetOpen) return;
+    let alive = true;
+    firstRecordDay(getRuntime().db, tz)
+      .then((f) => alive && setFirst(f))
+      .catch((e) => console.warn('day first failed', e));
+    return () => {
+      alive = false;
+    };
+  }, [tz, lastSaved, blockVersion, sheetOpen]);
+
+  const load = useCallback(async (): Promise<Day> => {
     const db = getRuntime().db;
     const at = Date.now();
-    setFirst(await firstRecordDay(db, tz));
     const bounds = dayBounds(shown, tz);
     const entries = await loadTimelineEntries(db, bounds[0], bounds[1]);
     const plans =
       shown === localParts(new Date(at), tz).date
         ? (await planBlocksOn(db, shown, tz)).map((b) => ({ start: b.start_at, end: b.end_at, label: planLabel(b) }))
         : [];
-    setDay({ date: shown, column: buildColumn({ day: bounds, tz, now: at, entries, plans }) });
+    return { date: shown, column: buildColumn({ day: bounds, tz, now: at, entries, plans }) };
   }, [shown, tz]);
 
   // 기록이 바뀌면 다시 읽는다. 1분마다는 오늘을 볼 때만(진행 중 블록이 자람).
   const tick = shown === today ? now.getTime() : 0;
+  // 늦게 끝난 옛 읽기가 새 날짜를 덮지 않게 alive로 버린다.
   useEffect(() => {
-    if (sheetOpen) return;
+    if (sheetOpen || first === undefined) return;
+    let alive = true;
     load()
-      .then(() => setFailed(false))
+      .then((d) => {
+        if (!alive) return;
+        setDay(d);
+        setFailed(false);
+      })
       .catch((e) => {
         console.warn('day load failed', e);
-        setFailed(true);
+        if (alive) setFailed(true);
       });
-  }, [load, lastSaved, blockVersion, sheetOpen, tick]);
+    return () => {
+      alive = false;
+    };
+  }, [load, lastSaved, blockVersion, sheetOpen, tick, first, retry]);
 
   // 처음 한 번만: 그날 첫 기록이 위쪽 1/3에, 기록이 없으면 9시. 날을 넘겨도 자리 유지.
   useEffect(() => {
@@ -133,7 +155,7 @@ export default function DayScreen() {
           <Text style={styles.text} maxFontSizeMultiplier={MAX_SCALE}>
             기록을 불러오지 못했어요
           </Text>
-          <Pressable style={styles.retry} onPress={() => setNow(new Date())} accessibilityRole='button'>
+          <Pressable style={styles.retry} onPress={() => setRetry((n) => n + 1)} accessibilityRole='button'>
             <Text style={styles.text} maxFontSizeMultiplier={MAX_SCALE}>
               다시 시도
             </Text>

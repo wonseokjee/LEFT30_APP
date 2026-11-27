@@ -143,14 +143,14 @@ function DayList(p: { tz: string; now: number; today: string; onOpen: (date: str
   const [pages, setPages] = useState(1);
   const [failed, setFailed] = useState(false);
   const [moreFailed, setMoreFailed] = useState(false);
-  const busy = useRef(false);
+  const busy = useRef(false); // 더 읽기 하나씩
+  const seq = useRef(0); // 다시 읽기: 마지막 것만 반영
   const slow = useSlow(items === null && !failed);
   const { tz, today } = p;
 
   // 처음·기록이 바뀌면: 불러 둔 쪽 수만큼 오늘부터 다시 읽는다.
   const reload = useCallback(async () => {
-    if (busy.current) return;
-    busy.current = true;
+    const mine = ++seq.current;
     try {
       const db = getRuntime().db;
       const now = Date.now();
@@ -162,14 +162,13 @@ function DayList(p: { tz: string; now: number; today: string; onOpen: (date: str
         all = all.concat(page.items);
         start = page.next;
       }
+      if (mine !== seq.current) return;
       setItems(all);
       setNext(start);
       setFailed(false);
     } catch (e) {
       console.warn('history load failed', e);
-      setFailed(true);
-    } finally {
-      busy.current = false;
+      if (mine === seq.current) setFailed(true);
     }
   }, [tz, pages]);
 
@@ -198,10 +197,12 @@ function DayList(p: { tz: string; now: number; today: string; onOpen: (date: str
   const more = async () => {
     if (!next || busy.current) return;
     busy.current = true;
+    const mine = seq.current;
     try {
       const db = getRuntime().db;
       const now = Date.now();
       const page = await loadPage(db, next, tz, now, await firstRecordDay(db, tz));
+      if (mine !== seq.current) return; // 그 사이 전체 다시 읽기가 있었음
       setItems((cur) => [...(cur ?? []), ...page.items]);
       setNext(page.next);
       setPages((n) => n + 1);
@@ -301,6 +302,7 @@ function Period(p: { unit: 'week' | 'month'; tz: string; now: number; today: str
   const [first, setFirst] = useState<string | null | undefined>(undefined);
   const [stats, setStats] = useState<PeriodStats | null>(null);
   const [failed, setFailed] = useState(false);
+  const seq = useRef(0);
   const slow = useSlow(stats === null && !failed);
 
   const range = unit === 'week' ? { from: anchor, to: shiftDate(anchor, 6) } : monthRange(anchor);
@@ -318,15 +320,18 @@ function Period(p: { unit: 'week' | 'month'; tz: string; now: number; today: str
   const canNext = anchor < lastAnchor;
 
   const load = useCallback(async () => {
+    const mine = ++seq.current;
     try {
       const db = getRuntime().db;
       const f = await firstRecordDay(db, tz);
+      const s = await periodStats(db, range.from, range.to, tz, Date.now(), f);
+      if (mine !== seq.current) return; // 그 사이 기간을 넘김
       setFirst(f);
-      setStats(await periodStats(db, range.from, range.to, tz, Date.now(), f));
+      setStats(s);
       setFailed(false);
     } catch (e) {
       console.warn('history period failed', e);
-      setFailed(true);
+      if (mine === seq.current) setFailed(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anchor, unit, tz]);
