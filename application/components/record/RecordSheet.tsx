@@ -10,6 +10,7 @@ import AnswerGrid from './AnswerGrid';
 import { logPingAnswered } from '@/scheduler/pingEvents';
 import { deferRun, fillRun, type MissedRun } from '@/record/batchLogic';
 import { acceptSame, type MorningOffer } from '@/record/morningPlan';
+import { offersContinue } from '@/record/history';
 import { goalTime } from '@/components/todo/GoalSection';
 import { answerBlock, extendBlock } from '@/record/blockLogic';
 import { deviceTz, SLOT_MS } from '@/lib/localTime';
@@ -381,7 +382,8 @@ function SlotSheet() {
           : null;
       const parts = await freeParts(db, sheetSlot);
       const coveredBy = parts.length === 0 ? await timerNameAt(db, start) : null;
-      const candidate = existing ? null : await continueCandidate(db, sheetSlot);
+      // 그저께보다 전 칸은 그 칸만 고친다(이어하기 제안 없음, eng 7 R40·CEO 5 D12).
+      const candidate = existing || !offersContinue(sheetSlot, new Date(), tz) ? null : await continueCandidate(db, sheetSlot);
       const filled = await coveredSlots(db, before);
       const quiet = await readQuiet(db);
       const pause = await readPause(db);
