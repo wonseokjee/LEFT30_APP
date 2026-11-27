@@ -3,7 +3,21 @@ import { migrate } from '@/db/migrate';
 import { MIGRATIONS } from '@/db/schema';
 import type { Db } from '@/db/types';
 import { findOrCreateItem } from './items';
-import { daySummary, loadPage, monthRange, offersContinue, periodStats, previousRecordDay, firstRecordDay, weekStart } from './history';
+import {
+  daySummary,
+  emptyRunLabel,
+  firstRecordDay,
+  hmText,
+  loadPage,
+  longDateLabel,
+  monthRange,
+  offersContinue,
+  periodStats,
+  previousRecordDay,
+  shortDateLabel,
+  spokenDate,
+  weekStart,
+} from './history';
 import { dayBounds, loadTimelineEntries } from './timeline';
 import { todayStudy } from './timerHome';
 
@@ -175,5 +189,16 @@ describe('옛 칸 시트(eng 7 R40, CEO 5 D12)', () => {
     expect(offersContinue(new Date(k('2026-11-27', '09:00')).toISOString(), now, SEOUL)).toBe(true);
     expect(offersContinue(new Date(k('2026-11-26', '09:00')).toISOString(), now, SEOUL)).toBe(true);
     expect(offersContinue(new Date(k('2026-11-25', '23:30')).toISOString(), now, SEOUL)).toBe(false);
+  });
+});
+
+describe('화면 글자(디자인 6 K9·K12)', () => {
+  it('오늘·어제는 말로, 나머지는 요일, 빈 기간은 옛 날 ~ 최근 날, 숫자는 h:mm', () => {
+    const T = '2026-11-27';
+    expect([shortDateLabel(T, T), shortDateLabel('2026-11-26', T), shortDateLabel('2026-11-25', T)]).toEqual(['11/27 (오늘)', '11/26 (어제)', '11/25 (수)']);
+    expect(longDateLabel('2026-11-26', T)).toBe('11월 26일 (어제)');
+    expect(spokenDate('2026-11-25')).toBe('11월 25일 수요일');
+    expect([emptyRunLabel('2026-11-20', '2026-11-01'), emptyRunLabel('2026-11-20', '2026-11-20')]).toEqual(['11/1~11/20 기록 없음', '11/20 기록 없음']);
+    expect([hmText(0), hmText(250 * MIN), hmText(123 * 60 * MIN + 45 * MIN)]).toEqual(['0:00', '4:10', '123:45']);
   });
 });

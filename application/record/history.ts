@@ -204,3 +204,45 @@ export function offersContinue(slotStart: string, now: Date, tz: string): boolea
   const today = localParts(now, tz).date;
   return localParts(new Date(slotStart), tz).date >= shiftDate(today, -1);
 }
+
+// ── 화면 글자(디자인 6 K9·K12) ──
+const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토'];
+
+function weekdayOf(date: string): number {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
+// 오늘·어제는 말로, 나머지는 요일(K12).
+function dayWord(date: string, today: string): string {
+  if (date === today) return '오늘';
+  if (date === shiftDate(today, -1)) return '어제';
+  return WEEKDAY[weekdayOf(date)];
+}
+
+// '11/27 (오늘)', '11/25 (수)'
+export function shortDateLabel(date: string, today: string): string {
+  return `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))} (${dayWord(date, today)})`;
+}
+
+// '11월 25일 (수)'
+export function longDateLabel(date: string, today: string): string {
+  return `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일 (${dayWord(date, today)})`;
+}
+
+// 화면 읽기용 '11월 25일 수요일'
+export function spokenDate(date: string): string {
+  return `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일 ${WEEKDAY[weekdayOf(date)]}요일`;
+}
+
+// '11/20' 또는 '11/1~11/20'(from이 최근)
+export function emptyRunLabel(from: string, to: string): string {
+  const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+  return from === to ? `${md(from)} 기록 없음` : `${md(to)}~${md(from)} 기록 없음`;
+}
+
+// 공부 숫자 h:mm(분 버림). 100시간 넘어도 그대로 '123:45'.
+export function hmText(ms: number): string {
+  const total = Math.floor(ms / 60_000);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
