@@ -175,6 +175,30 @@ describe('DB에서 읽기', () => {
   });
 });
 
+describe('DB에서 많이 읽기(eng 7 R45)', () => {
+  it('한 번에 기록 2,000개를 읽어도 멈춤·뽀모도로가 제 기록에 붙는다(id 목록 대신 하위 질의)', async () => {
+    const db = openNodeDb();
+    await migrate(db, MIGRATIONS);
+    const start = k('00:00', '2026-10-01');
+    await db.transaction(async (tx) => {
+      for (let i = 0; i < 2000; i++) {
+        const s0 = start + i * 30 * MIN;
+        const kind = i % 2 === 0 ? 'stopwatch' : 'pomodoro';
+        await tx.run(
+          `INSERT INTO entry (id, item_id, how, start_at, end_at, planned_end_at, tz, note, deleted, updated_at)
+           VALUES (?, 'focus', ?, ?, ?, NULL, ?, NULL, 0, ?)`,
+          [`e${i}`, kind, s0, s0 + 25 * MIN, SEOUL, s0],
+        );
+        if (kind === 'stopwatch') await tx.run('INSERT INTO pause (entry_id, start_at, end_at) VALUES (?, ?, ?)', [`e${i}`, s0 + MIN, s0 + 2 * MIN]);
+        else await tx.run('INSERT INTO pomodoro (entry_id, focus_min, break_min, rounds) VALUES (?, 20, 5, 1)', [`e${i}`]);
+      }
+    });
+    const rows = await loadTimelineEntries(db, start, start + 2000 * 30 * MIN);
+    expect(rows).toHaveLength(2000);
+    expect(rows.every((r) => (r.how === 'stopwatch' ? r.pauses.length === 1 && r.pauses[0].start_at === r.start_at + MIN && !r.pomodoro : r.pauses.length === 0 && r.pomodoro?.focus_min === 20))).toBe(true);
+  });
+});
+
 describe('studySpans: 집중·휴식 구간(eng 6 R30)', () => {
   const M = 60_000;
   const t = (hhmm: string) => k(hhmm);

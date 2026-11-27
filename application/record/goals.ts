@@ -1,7 +1,7 @@
 import { STUDY_ITEM, type Db } from '@/db/types';
 import { MINUTE_MS } from '@/lib/localTime';
-import { dayBounds, loadTimelineEntries, msIn, studySpans, type TimelineEntry } from './timeline';
-import { isTimerStudy } from './timerHome';
+import { dayBounds, loadTimelineEntries, type TimelineEntry } from './timeline';
+import { studyByItem } from './timerHome';
 import { shiftDate } from './todoLogic';
 
 /*
@@ -143,11 +143,9 @@ async function dayTotal(tx: Db, date: string, except: string): Promise<number> {
 export function goalActuals(goals: Goal[], entries: TimelineEntry[], day: [number, number], now: number): GoalLine[] {
   const has = new Set(goals.map((g) => g.item_id));
   const ms = new Map<string, number>();
-  for (const e of entries) {
-    if (!isTimerStudy(e)) continue;
-    const line = has.has(e.item_id) ? e.item_id : has.has(STUDY_ITEM) ? STUDY_ITEM : null;
-    if (!line) continue;
-    ms.set(line, (ms.get(line) ?? 0) + msIn(studySpans(e, now).focus, day));
+  for (const [item, v] of studyByItem(entries, now, day)) {
+    const line = has.has(item) ? item : has.has(STUDY_ITEM) ? STUDY_ITEM : null;
+    if (line) ms.set(line, (ms.get(line) ?? 0) + v);
   }
   return goals.map((g) => ({ ...g, actual_minutes: Math.floor((ms.get(g.item_id) ?? 0) / MINUTE_MS) }));
 }

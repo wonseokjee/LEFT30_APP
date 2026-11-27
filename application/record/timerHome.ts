@@ -210,6 +210,17 @@ export function todayStudy(entries: TimelineEntry[], now: number, day: [number, 
   return { focusMs, restMs };
 }
 
+// 항목별 타이머 공부(ms). 목표 줄(goals.ts)과 지난 기록 통계가 같이 쓴다(eng 7 R42). span 몫만.
+export function studyByItem(entries: TimelineEntry[], now: number, span: [number, number]): Map<string, number> {
+  const ms = new Map<string, number>();
+  for (const e of entries) {
+    if (!isTimerStudy(e)) continue;
+    const v = msIn(studySpans(e, now).focus, span);
+    if (v > 0) ms.set(e.item_id, (ms.get(e.item_id) ?? 0) + v);
+  }
+  return ms;
+}
+
 // 바닥 줄(J2·J9·S9): "타이머 공부 02:35:20 · 휴식 00:12:05", 자정을 넘긴 세션이면 "타이머 공부(0시부터) …".
 export function studyLine(t: TodayStudy, sinceMidnight: boolean): { text: string; speech: string } {
   const name = sinceMidnight ? '타이머 공부(0시부터)' : '타이머 공부';

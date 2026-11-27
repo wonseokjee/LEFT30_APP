@@ -241,6 +241,9 @@ type EntryJoin = {
 };
 
 // [from, to)와 겹치는 지우지 않은 기록과 그 멈춤·뽀모도로 설정.
+// 멈춤·뽀모도로는 같은 범위 조건의 하위 질의로 읽는다(id를 '?'로 나열하면 한 달치에서 SQLite 변수 한도에 걸릴 수 있음, eng 7 R45).
+const IN_RANGE = `SELECT id FROM entry WHERE deleted = 0 AND start_at < ? AND (end_at IS NULL OR end_at > ?)`;
+
 export async function loadTimelineEntries(db: Db, from: number, to: number): Promise<TimelineEntry[]> {
   const rows = await db.all<EntryJoin>(
     `SELECT e.id, e.item_id, COALESCE(i.parent_id, i.id) AS root_id, i.name, e.how, e.start_at, e.end_at, e.planned_end_at
@@ -250,18 +253,23 @@ export async function loadTimelineEntries(db: Db, from: number, to: number): Pro
     [to, from],
   );
   if (rows.length === 0) return [];
-  const ids = rows.map((r) => r.id);
-  const marks = ids.map(() => '?').join(',');
-  const pauses = await db.all<PauseRow>(`SELECT * FROM pause WHERE entry_id IN (${marks})`, ids);
+  const pauses = await db.all<PauseRow>(`SELECT * FROM pause WHERE entry_id IN (${IN_RANGE})`, [to, from]);
   const pomos = await db.all<PomodoroCfg & { entry_id: string }>(
-    `SELECT entry_id, focus_min, break_min, rounds FROM pomodoro WHERE entry_id IN (${marks})`,
-    ids,
+    `SELECT entry_id, focus_min, break_min, rounds FROM pomodoro WHERE entry_id IN (${IN_RANGE})`,
+    [to, from],
   );
+  const pausesOf = new Map<string, PauseRow[]>();
+  for (const p of pauses) {
+    const list = pausesOf.get(p.entry_id);
+    if (list) list.push(p);
+    else pausesOf.set(p.entry_id, [p]);
+  }
+  const pomoOf = new Map(pomos.map((x) => [x.entry_id, x]));
   return rows.map((r) => {
-    const cfg = pomos.find((x) => x.entry_id === r.id);
+    const cfg = pomoOf.get(r.id);
     return {
       ...r,
-      pauses: pauses.filter((x) => x.entry_id === r.id),
+      pauses: pausesOf.get(r.id) ?? [],
       pomodoro: cfg ? { focus_min: cfg.focus_min, break_min: cfg.break_min, rounds: cfg.rounds } : null,
     };
   });

@@ -16,6 +16,7 @@ import {
   hmsText,
   phaseKey,
   stopLine,
+  studyByItem,
   studyLine,
   timerView,
   todayStudy,
@@ -205,6 +206,25 @@ describe('(CEO 4) 오늘 타이머 공부·휴식', () => {
     const t = todayStudy(rows, T0 + 50 * MIN, DAY);
     expect([t.focusMs / MIN, t.restMs / MIN]).toEqual([40, 10]);
     expect(todayStudy(rows, T0 + 50 * MIN, DAY, id)).toEqual({ focusMs: 0, restMs: 0 });
+  });
+
+  it('(eng 7 R42) 항목별 타이머 공부: 항목마다 집중만, 알림 답 공부는 빼고, 기간 몫만', async () => {
+    const db = await setup();
+    const toeic = await findOrCreateItem(db, 'focus', 'TOEIC', T0);
+    await saveEntry(db, [{ slot_start: new Date(T0 - 60 * MIN).toISOString(), tz: TZ, item_id: 'focus', note: null, source: 'answered', updated_at: T0 }]);
+    await startTimer(db, { kind: 'stopwatch', itemId: toeic.id, now: T0, tz: TZ });
+    await pauseTimer(db, T0 + 20 * MIN);
+    await resumeTimer(db, T0 + 30 * MIN);
+    await stopTimer(db, T0 + 40 * MIN);
+    await startTimer(db, { kind: 'stopwatch', itemId: 'focus', now: T0 + 60 * MIN, tz: TZ });
+    await stopTimer(db, T0 + 75 * MIN);
+    const rows = await loadTimelineEntries(db, DAY[0], DAY[1]);
+    const by = studyByItem(rows, T0 + 80 * MIN, DAY);
+    expect(Object.fromEntries([...by].map(([k, v]) => [k, v / MIN]))).toEqual({ [toeic.id]: 30, focus: 15 });
+    // 합 = todayStudy
+    expect([...by.values()].reduce((a, b) => a + b, 0)).toBe(todayStudy(rows, T0 + 80 * MIN, DAY).focusMs);
+    // 기간을 T0+10분부터로 자르면 TOEIC은 20분
+    expect(studyByItem(rows, T0 + 80 * MIN, [T0 + 10 * MIN, DAY[1]]).get(toeic.id)).toBe(20 * MIN);
   });
 
   it('바닥 줄과 화면 읽기, 자정을 넘긴 세션은 "(0시부터)"(J2·J9·S9)', () => {
