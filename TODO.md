@@ -23,7 +23,7 @@
 - [ ] 단계마다 실기기(갤럭시) 확인
 
 ### W2 (테스터 빌드 전)
-- [ ] **지난 기록 화면(CEO 5, 2026-11-27)** — 디자인 리뷰 6 끝(K1~K12, `left30-visual.md` 4.3g). 먼저 /plan-eng-review. `left30-timer-modes.md` CEO 리뷰 5
+- [ ] **지난 기록 화면(CEO 5, 2026-11-27)** — 디자인 6·eng 7 끝. 구현 순서 E7-1 → E7-4(`left30-timer-modes.md` Eng Review 7 Implementation Tasks) `left30-timer-modes.md` CEO 리뷰 5
   - ① 공부 계산을 하루·기간 함수로(홈·목표 줄과 같은 숫자) ② Timetable 한 열 부품 떼기 ③ 기록 탭 오른쪽 위 [지난 기록] → [날짜별|주간|월간](K1~K4·K8~K12), 그날 자세히(두 줄 머리 K5), 달력(주간 한 줄·월간 한 달, 날마다 막대 없음 K2) ④ 그저께 전 칸 시트는 그 칸만(D12) ⑤ `loadTimelineEntries` 멈춤·뽀모도로 Map ⑥ 밤 `sub`·`border` 값 고치기(T-D1) ⑦ 고양이 띠 여백(K7)
 - [ ] 과목 화면
 - [ ] 서버 entry 표 마이그레이션 + 동기화(서버가 모르는 값은 큐에 남겨 W2 뒤 올림, SYNC B)
