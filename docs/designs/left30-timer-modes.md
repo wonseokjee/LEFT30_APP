@@ -3105,7 +3105,7 @@ unverified=0
          ...                              줄을 누르면 ─┐
                                                       ▼
  그날 자세히(E1): 한 열 시간표, ‹ › 와 좌우 스와이프로 하루씩, 칸을 누르면 기록 시트
- 주간·월간(E2·E3): 맨 위 월 달력(칸 = 공부 숫자, 누르면 E1), 아래 합계·평균·항목별·날마다 막대(비교 없음)
+ 주간·월간(E2·E3): 기간 ‹ › → 합계 → 평균·공부한 날 → 달력(주간 한 줄·월간 한 달, 칸 누르면 E1) → 항목별. 날마다 막대 없음(디자인 리뷰 6 K1~K3, 비교 없음)
 ```
 - 저장은 그대로(C1): 숫자는 보일 때 entry에서 계산. 나중에: E4 세션 고치기, E5 이미지 내보내기.
 
@@ -3129,7 +3129,7 @@ unverified=0
 ### 리뷰 본문에서 정한 것
 - **D9 A (2026-11-27, list-place.html을 본 뒤)**: 날짜 목록은 시간표 아래가 아니라 기록 탭 오른쪽 위 버튼 하나('지난 기록', D6 자리) 뒤의 화면에 둔다. 그 화면이 [날짜별|주간|월간]. 까닭: 시간표가 0~24시 세로(1440분 × 1.1dp ≈ 1,600dp)라 아래에 두면 자정까지 내려야 보인다.
 
-- **D10.1 (2026-11-27)**: 주간·월간의 날마다 막대를 누르면 그날 자세히(E1). D10.1의 나머지(E1 위 요약 한 줄, 첫 날 빈 화면 문구)와 D10.2(달력 오늘 칸 테두리, 공부 양 진하기)는 고르지 않아 만들지 않는다.
+- **D10.1 (2026-11-27)**: 주간·월간의 날마다 막대를 누르면 그날 자세히(E1). → 디자인 리뷰 6 K2로 날마다 막대를 없애고 달력 칸 누름이 대신한다. D10.1의 나머지(E1 위 요약 한 줄, 첫 날 빈 화면 문구)와 D10.2(달력 오늘 칸 테두리, 공부 양 진하기)는 고르지 않아 만들지 않는다.
 
 ### 리뷰 본문 (CEO 5, 1~11절)
 **외부 검토 (Codex + Claude 에이전트, 2026-11-27)**: Codex는 저장소를 읽지 못해 계획만 보고 4건, Claude는 코드로 8건. 고친 것: 막대 계산 근거(buildColumn은 겹침을 풀지 않음), '최대 길이' 경계 삭제, 진행 중 반영 범위, 먼저 할 리팩터 순서, 시간대 이유. 물은 것: D11(막대 진함 = 타이머 공부, D4를 고침), D12(옛 칸 시트), D13(E2·E3 그대로, 사용자 A). '시장 확인' 절 분량 지적은 기록으로 두고 그대로.
@@ -3209,6 +3209,91 @@ unverified=0
 | E4 | 타이머 세션 손으로 고치기·넣기(올클 '시간 수정') | FORGOT 끝 시각 고치기뿐 | 나중에 | deferred | D3.4 B(2026-11-27). TODO: 테스터 뒤 따로 CEO 리뷰(손으로 넣은 시간을 S4·목표 줄 '타이머만'에 넣을지). |
 | E5 | 하루 기록 이미지 내보내기(올클 '사진 내보내기') | 없음 | 나중에 | deferred | D3.5 B(2026-11-27). TODO: 테스터가 공유를 원하는지 본 뒤 디자인 리뷰와 함께(react-native-view-shot 또는 글자 공유). |
 
+## 디자인 리뷰 6 (2026-11-27, /plan-design-review, 지난 기록 화면)
+결정 K1~K12는 화면 디자인 정본 `left30-visual.md` 4.3g에 적었다. 질문 D1~D13(D1 범위, D2~D13 결정 12개), 시안은 HTML(실제 색·주아, 360dp 실제 크기)로 Edge에서 봤다(사용자 규칙: 화면 질문은 브라우저 예시 먼저). AI 그림 시안은 쓰지 않음.
+
+**외부 디자인 검토**: Codex(계획·디자인 발췌를 프롬프트에 넣음, 완료) + Claude 에이전트(코드 확인, 완료). 둘 다 카드·장식 없음(하드 리젝션 0). 둘이 같이 짚은 것: 달력 누름의 뜻(Critical) → K1, 월간 막대 30개 못 누름 → K2, 그날 자세히 머리 → K5, 밤 대비, 1.3배 넘침 → K11. Claude만: 합계가 달력에 밀림 → K3, 칸 46.9dp → K10, 막대 세 단계 대비 → K8, 밤 색 코드 미반영(T-D1), 뒤로 왔을 때 상태 → K4. Codex만: 오늘 복귀 버튼, 막대 범례(둘 다 넣지 않음: 화살표·뒤로로 충분, 범례 대신 숫자·읽기 문구, P3).
+
+```
+DESIGN OUTSIDE VOICES — LITMUS SCORECARD
+  Check                          Claude  Codex  Consensus
+  1. 브랜드가 첫 화면에           NO      YES    DISAGREE → K7 고양이 띠
+  2. 시선 중심 하나               NO      NO     CONFIRMED 실패 → K3(합계 먼저)
+  3. 제목만 훑어도 이해           YES     NO     DISAGREE
+  4. 영역마다 할 일 하나          NO      NO     CONFIRMED 실패 → K1
+  5. 카드가 꼭 필요한가           YES*    NO     카드 없음(*'카드 없음'으로 답함)
+  6. 움직임이 위계를 돕나         N/A     NO     움직임 없음
+  7. 그림자 없이 완성도           YES     YES    CONFIRMED
+  Hard rejections                0       0
+```
+
+| 관점 | 처음 | 뒤 | 남은 것 |
+|---|---|---|---|
+| 1 정보 구조 | 4 | 8 | 글자 크기·간격은 5·6에서 정함 |
+| 2 상태 | 6 | 9 | - |
+| 3 흐름 | 7 | 8 | - |
+| 4 AI 티 | 7 | 8 | - |
+| 5 디자인 기준 | 5 | 8 | 작은 글자 13 주아는 6.1 보류(폰에서 확인) |
+| 6 화면·접근성 | 5 | 8 | 360dp·1.3배 폰 확인 |
+| 7 결정 | - | 12 결정, 0 미룸 | - |
+
+**흐름(관점 3)**
+| 단계 | 사용자가 하는 일 | 느낌 | 받쳐 주는 것 |
+|---|---|---|---|
+| 1 | 시간표에서 [지난 기록] | "지난주는 어땠지" | 늘 날짜별, 오늘부터(K4) |
+| 2 | 날짜 줄을 훑음 | 한눈에 파악 | 세 단계 막대 + 공부 h:mm, 빈 날 묶음 |
+| 3 | 줄을 눌러 그날로 | 그날을 떠올림 | 첫 기록으로 내려감, ‹ ›로 하루씩(K5) |
+| 4 | 틀린 칸을 고침 | 바로잡은 안심 | 그 칸만 고치는 시트(D12), 돌아오면 숫자 바뀜 |
+| 5 | 주간·월간 | 쌓인 양 실감 | 합계 먼저(K3), 비교 없음 |
+
+### NOT in scope (디자인 리뷰 6)
+- 그날 자세히 위 공부 요약 한 줄(D5 C, CEO 5 D10.1에서도 고르지 않음).
+- 오늘로 돌아가기 버튼(Codex 제안): 날짜별 첫 줄이 오늘이고 뒤로 한 번이면 됨.
+- 막대 범례: 숫자와 화면 읽기 문구가 뜻을 알림.
+- 달력 진하기·오늘 칸 테두리(CEO 5 D10.2 고르지 않음).
+
+### What already exists
+- 시간표 한 열(`components/timetable/Timetable.tsx`의 열 그리기, CEO 5에서 부품으로 뗌), 읽기 실패 한 줄·다시 시도(D30), 뼈대(D32), H9 칸 모양, 공통 `Text`(주아·`MAX_SCALE`), 테마 `acc`·`border`·`cell`, 고양이 띠 자리(`STRIP_H`).
+
+### Implementation Tasks (디자인 리뷰 6)
+- [ ] **T-D1 (P1, human: ~30분 / CC: ~5분)** — theme — 밤 `sub` `#CDBEAF`, `border` `#A39385`로 고치기(11-24 결정 미반영, 막대 옅음 K8이 이 값을 씀)
+  - Files: `application/theme/theme.ts` · Verify: `npx tsc --noEmit`, 밤 화면 눈 확인
+- [ ] **T-D2 (P1, human: ~1일 / CC: ~45분)** — 지난 기록 화면 — 뒤로 줄·탭(K4·K9)·날짜별 줄(K8·K12)·주간·월간 순서(K3)·달력 부품(K1·K10·K11)·고양이 띠 여백(K7)
+  - Files: `application/app/history.tsx`(새), `components/history/*`(새) · Verify: jest(달력 칸 범위·첫 기록 전 disabled), 360×640·글자 1.3배 에뮬레이터
+- [ ] **T-D3 (P1, human: ~4시간 / CC: ~25분)** — 그날 자세히 — 두 줄 머리·끝 날 disabled·첫 기록 스크롤·스크롤 유지(K5)
+  - Files: `application/app/day/[date].tsx`(새) · Verify: 첫 기록 날·오늘에서 화살표 disabled, 넘김 뒤 스크롤 위치
+- [ ] **T-D4 (P2, human: ~1시간 / CC: ~10분)** — 화면 읽기 문구(날짜 줄·달력 칸·막대)
+  - Verify: TalkBack으로 한 화면 읽기
+
+## Design Review Completion Summary (디자인 리뷰 6)
+```
+  +====================================================================+
+  |         DESIGN PLAN REVIEW — COMPLETION SUMMARY (디자인 리뷰 6)      |
+  +====================================================================+
+  | System Audit         | DESIGN.md 없음(정본 left30-visual.md), UI 3화면 |
+  | Step 0               | 5/10, 7개 관점 모두                          |
+  | Pass 1  (Info Arch)  | 4/10 → 8/10 after fixes                      |
+  | Pass 2  (States)     | 6/10 → 9/10 after fixes                      |
+  | Pass 3  (Journey)    | 7/10 → 8/10 after fixes                      |
+  | Pass 4  (AI Slop)    | 7/10 → 8/10 after fixes                      |
+  | Pass 5  (Design Sys) | 5/10 → 8/10 after fixes                      |
+  | Pass 6  (Responsive) | 5/10 → 8/10 after fixes                      |
+  | Pass 7  (Decisions)  | 12 resolved, 0 deferred                      |
+  +--------------------------------------------------------------------+
+  | NOT in scope         | written (4 items)                            |
+  | What already exists  | written                                      |
+  | TODOS.md updates     | 0 items proposed (작업은 T-D1~T-D4)          |
+  | Approved Mockups     | HTML 시안 6개(AI 그림 0)                     |
+  | Decisions made       | 12 added to plan                             |
+  | Decisions deferred   | 0                                            |
+  | Overall design score | 4/10 → 8/10                                  |
+  +====================================================================+
+```
+Plan is design-complete. 구현 뒤 /design-review로 화면 확인.
+
+### Unresolved Decisions
+없음.
+
 ## GSTACK REVIEW REPORT
 
 | Review | Trigger | Why | Runs | Status | Findings |
@@ -3216,12 +3301,13 @@ unverified=0
 | CEO Review | `/plan-ceo-review` | Scope & strategy | 5 | CLEAR (2026-11-27) | CEO 5 날짜별 기록: SELECTIVE_EXPANSION, 결정 C1~C6·E1~E5(넣기 E1·E2·E3, 나중에 E4·E5), D1~D13, 범위 문서 검토 3회(6→8→9/10 PASS), 0 critical gaps. (CEO 4: 결정 15, 2026-11-25) |
 | Outside Review | codex + Claude 에이전트 | Independent 2nd opinion | 9 | completed (2026-11-27) | CEO 5: Codex 4(계획만, 저장소 읽기 막힘), Claude 8(코드 확인). 겹침 2(최대 길이 경계, 순서). 정정 6, 다시 물음 3(D11~D13). (eng 6: 2026-11-26) |
 | Eng Review | `/plan-eng-review` | Architecture & tests (required) | 6 | CLEAR (2026-11-26) | eng 6: 결정 3(R30 구간 함수, R31 늦은 연장 = 휴식, R32 종료 겹침 확인), 정정 8, critical gaps 0 |
-| Design Review | `/plan-design-review` | UI/UX gaps | 5 | CLEAR (2026-11-26) | score: 4/10 → 8/10, 14 decisions(J1~J14, `left30-visual.md` 4.3f). J12: 책상 370 가운데, 캣타워 없음. J13·J14: 탭 위 네모 두 버튼, 시작 전 [정지] 꺼짐 |
+| Design Review | `/plan-design-review` | UI/UX gaps | 6 | CLEAR (2026-11-27) | 디자인 리뷰 6(지난 기록): score: 4/10 → 8/10, 12 decisions(K1~K12, `left30-visual.md` 4.3g). (리뷰 5: 4→8, J1~J14) |
 | DX Review | `/plan-devex-review` | Developer experience gaps | 0 | — | — |
 
 - **OUTSIDE COVERAGE:** codex(gpt-6.2-astra), plan-review(eng 6), completed, 6 findings. 파일 읽기가 막혀 계획·코드를 프롬프트에 넣음. Claude 에이전트(Plan)는 native, completed, 6 findings(저장소 직접 읽음).
 - **CROSS-MODEL:** 둘 다 짚은 것은 일시정지가 정한 끝을 넘을 때 휴식이 멈추고 ended가 켜짐. Codex만 자동 종료·연장 경쟁(R32), 끝 대기 중 알림 다시 만들기, 시간표 구간 종류, 지금 세션 root 거르기를, Claude만 Kotlin 버튼 글자(새 빌드), 정지 줄 캐시 경쟁, `Math.min(null)`, 알림 멈춤 기준을 짚었다.
 - **CEO 5 CROSS-MODEL:** 둘 다 '최대 길이' 아래 경계가 기록을 빠뜨릴 수 있다고 짚음. Codex만 이번 달 진행 중 반영·리팩터 순서를, Claude만 buildColumn 겹침(막대 이중 집계), 막대·숫자 불일치, 옛 칸 시트, E2·E3 범위를 짚었다.
-- **VERDICT:** CEO 5 CLEARED(범위). 구현 전에 /plan-eng-review(record/history.ts·한 열 부품·조회 Map) 권장, 화면이 크니 /plan-design-review도 권장. W1 실기기 확인은 그대로 대기.
+- **DESIGN 6 OUTSIDE COVERAGE:** codex, phase design, completed, 6 findings(계획 발췌를 프롬프트로). Claude 에이전트 native, completed, 10 findings(코드 확인). 둘 다 달력 누름 뜻·월간 막대·그날 머리·밤 대비·1.3배를 짚음.
+- **VERDICT:** CEO 5 + DESIGN 6 CLEARED. eng review required: 구현 전에 /plan-eng-review(record/history.ts·한 열 부품·조회 Map·달력 부품). W1 실기기 확인은 그대로 대기.
 
 NO UNRESOLVED DECISIONS
