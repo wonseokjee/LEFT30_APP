@@ -105,12 +105,14 @@ export default function DayScreen() {
     };
   }, [load, lastSaved, blockVersion, sheetOpen, tick, first, retry]);
 
-  // 처음 한 번만: 그날 첫 기록이 위쪽 1/3에, 기록이 없으면 9시. 날을 넘겨도 자리 유지.
+  // 처음 한 번만: 오늘이면 지금(시간표와 같게), 지난 날이면 그날 첫 기록이 위쪽에, 기록이 없으면 9시. 날을 넘겨도 자리 유지.
   useEffect(() => {
     if (!day || scrolled.current) return;
     scrolled.current = true;
     const firstBlock = day.column.blocks[0];
-    scrollRef.current?.scrollTo({ y: scrollYFor(firstBlock ? firstBlock.from : 9 * 60), animated: false });
+    const minute = day.date === today ? localParts(now, tz).minuteOfDay : firstBlock ? firstBlock.from : 9 * 60;
+    scrollRef.current?.scrollTo({ y: scrollYFor(minute), animated: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 처음 한 번만(now·today가 바뀌어도 다시 스크롤하지 않음)
   }, [day]);
 
   const go = (dir: -1 | 1) => {
