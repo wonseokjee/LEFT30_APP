@@ -89,7 +89,8 @@ const useStyles = makeStyles((t) =>
     cell: { width: `${100 / 7}%`, height: CELL_H, padding: 2 },
     inner: { flex: 1, borderRadius: 6, backgroundColor: t.cell, alignItems: 'center', justifyContent: 'center' },
     outside: { opacity: 0.35, backgroundColor: 'transparent' },
-    off: { backgroundColor: 'transparent' },
+    // 첫 기록 전·미래 칸: 앞뒤 달 날짜처럼 흐리게(누를 수 없음이 보이게).
+    off: { opacity: 0.35, backgroundColor: 'transparent' },
     date: { color: t.text, fontSize: 13, lineHeight: 17 },
     num: { color: t.text, fontSize: 13, lineHeight: 17 },
   }),

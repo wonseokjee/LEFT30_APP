@@ -410,7 +410,8 @@ const useStyles = makeStyles((t) =>
     part: { position: 'absolute', top: 0, bottom: 0, borderLeftWidth: 1, borderRightWidth: 1, borderColor: t.cell },
     study: { backgroundColor: t.acc },
     other: { backgroundColor: t.border },
-    num: { color: t.sub, fontSize: 14 },
+    // 막대 끝이 줄마다 같게: 숫자 칸 폭을 고정하고 오른쪽 맞춤('공부 12:34'·'기록 없음'이 1.3배에서도 들어감).
+    num: { minWidth: 92, textAlign: 'right', color: t.sub, fontSize: 14 },
     rowText: { color: t.text, fontSize: 17 },
     subText: { color: t.sub, fontSize: 14 },
     skel: { flex: 1, height: 14, borderRadius: 7, backgroundColor: t.cell },
