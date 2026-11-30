@@ -16,6 +16,29 @@ import {
 
 export const RESTORE_PAGE = 500;
 
+/*
+ * 항목 하나를 SAVEPOINT 안에서 쓴다(2026-11-30 /review). class-validator는 통과했지만 Postgres가 거절하는 값
+ * (\u0000, 외래 키, CHECK 등)이 하나 있어도 트랜잭션 전체가 깨져 500이 되지 않게, 그 항목만 rejected로 돌려준다(R3 "항상 200").
+ */
+async function writeItem(
+  manager: EntityManager,
+  write: () => Promise<unknown>,
+): Promise<boolean> {
+  await manager.query('SAVEPOINT sync_item');
+  try {
+    await write();
+    await manager.query('RELEASE SAVEPOINT sync_item');
+    return true;
+  } catch (e) {
+    await manager.query('ROLLBACK TO SAVEPOINT sync_item');
+    console.error(
+      'sync item rejected by db:',
+      e instanceof Error ? e.message : String(e),
+    );
+    return false;
+  }
+}
+
 // 복원 응답 행은 앱 SQLite 열 이름(snake_case) 그대로 보낸다.
 type RestorePage = {
   slots: Record<string, unknown>[];
@@ -46,8 +69,9 @@ export class SyncService {
           continue;
         }
         const s = checked.item;
-        await manager.query(
-          `INSERT INTO slot (user_id, slot_start, tz, category, note, source,
+        const ok = await writeItem(manager, () =>
+          manager.query(
+            `INSERT INTO slot (user_id, slot_start, tz, category, note, source,
                              answered_at, client_updated_at, updated_at)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, clock_timestamp())
            ON CONFLICT (user_id, slot_start) DO UPDATE SET
@@ -56,18 +80,20 @@ export class SyncService {
              client_updated_at = EXCLUDED.client_updated_at,
              updated_at = clock_timestamp()
            WHERE slot.client_updated_at < EXCLUDED.client_updated_at`,
-          [
-            userId,
-            s.slot_start,
-            s.tz,
-            s.category,
-            s.note ?? null,
-            s.source,
-            s.answered_at ?? null,
-            s.client_updated_at,
-          ],
+            [
+              userId,
+              s.slot_start,
+              s.tz,
+              s.category,
+              s.note ?? null,
+              s.source,
+              s.answered_at ?? null,
+              s.client_updated_at,
+            ],
+          ),
         );
-        result.accepted.push(s.qid);
+        if (ok) result.accepted.push(s.qid);
+        else result.rejected.push({ qid: s.qid, reason: 'db_error' });
       }
       await this.touchLastTz(manager, userId, tz);
     });
@@ -92,8 +118,9 @@ export class SyncService {
           continue;
         }
         const p = checked.item;
-        await manager.query(
-          `INSERT INTO plan (user_id, local_date, category, target_minutes,
+        const ok = await writeItem(manager, () =>
+          manager.query(
+            `INSERT INTO plan (user_id, local_date, category, target_minutes,
                              client_updated_at, updated_at)
            VALUES ($1, $2, $3, $4, $5, clock_timestamp())
            ON CONFLICT (user_id, local_date, category) DO UPDATE SET
@@ -101,15 +128,17 @@ export class SyncService {
              client_updated_at = EXCLUDED.client_updated_at,
              updated_at = clock_timestamp()
            WHERE plan.client_updated_at < EXCLUDED.client_updated_at`,
-          [
-            userId,
-            p.local_date,
-            p.category,
-            p.target_minutes,
-            p.client_updated_at,
-          ],
+            [
+              userId,
+              p.local_date,
+              p.category,
+              p.target_minutes,
+              p.client_updated_at,
+            ],
+          ),
         );
-        result.accepted.push(p.qid);
+        if (ok) result.accepted.push(p.qid);
+        else result.rejected.push({ qid: p.qid, reason: 'db_error' });
       }
       await this.touchLastTz(manager, userId, tz);
     });
@@ -131,8 +160,9 @@ export class SyncService {
           continue;
         }
         const b = checked.item;
-        await manager.query(
-          `INSERT INTO block (user_id, id, kind, category, title, start_at, end_at, tz,
+        const ok = await writeItem(manager, () =>
+          manager.query(
+            `INSERT INTO block (user_id, id, kind, category, title, start_at, end_at, tz,
                               state, ended_how, deleted, client_updated_at, updated_at)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, clock_timestamp())
            ON CONFLICT (user_id, id) DO UPDATE SET
@@ -143,22 +173,24 @@ export class SyncService {
              client_updated_at = EXCLUDED.client_updated_at,
              updated_at = clock_timestamp()
            WHERE block.client_updated_at < EXCLUDED.client_updated_at`,
-          [
-            userId,
-            b.id,
-            b.kind,
-            b.category,
-            b.title ?? null,
-            b.start_at,
-            b.end_at,
-            b.tz,
-            b.state,
-            b.ended_how ?? null,
-            b.deleted,
-            b.client_updated_at,
-          ],
+            [
+              userId,
+              b.id,
+              b.kind,
+              b.category,
+              b.title ?? null,
+              b.start_at,
+              b.end_at,
+              b.tz,
+              b.state,
+              b.ended_how ?? null,
+              b.deleted,
+              b.client_updated_at,
+            ],
+          ),
         );
-        result.accepted.push(b.qid);
+        if (ok) result.accepted.push(b.qid);
+        else result.rejected.push({ qid: b.qid, reason: 'db_error' });
       }
       await this.touchLastTz(manager, userId, tz);
     });
@@ -179,13 +211,16 @@ export class SyncService {
           continue;
         }
         const e = checked.item;
-        await manager.query(
-          `INSERT INTO event (id, user_id, type, ts, props)
+        const ok = await writeItem(manager, () =>
+          manager.query(
+            `INSERT INTO event (id, user_id, type, ts, props)
            VALUES ($1, $2, $3, $4, $5)
            ON CONFLICT (id) DO NOTHING`,
-          [e.id, userId, e.type, e.ts, JSON.stringify(e.props ?? {})],
+            [e.id, userId, e.type, e.ts, JSON.stringify(e.props ?? {})],
+          ),
         );
-        result.accepted.push(e.qid);
+        if (ok) result.accepted.push(e.qid);
+        else result.rejected.push({ qid: e.qid, reason: 'db_error' });
       }
     });
     return result;

@@ -397,6 +397,32 @@ describe('sync (e2e)', () => {
       expect(result(res).accepted).toEqual([3]);
       expect(result(res).rejected.map(r => r.qid)).toEqual([1, 2]);
     });
+
+    it('DB가 거절하는 항목(jsonb의 \\u0000)만 rejected이고 배치는 200, 나머지는 저장된다(R3, 2026-11-30)', async () => {
+      const res = await post('/events', {
+        items: [
+          {
+            qid: 1,
+            id: randomUUID(),
+            type: 'feedback',
+            ts: '2026-10-21T00:00:00Z',
+            props: { screen: 'today', memo: 'a\u0000b' },
+          },
+          {
+            qid: 2,
+            id: randomUUID(),
+            type: 'ping_answered',
+            ts: '2026-10-21T00:30:00Z',
+          },
+        ],
+      }).expect(200);
+      expect(result(res).accepted).toEqual([2]);
+      expect(result(res).rejected).toEqual([{ qid: 1, reason: 'db_error' }]);
+      const [{ count }] = await dataSource.query<{ count: number }[]>(
+        'SELECT count(*)::int AS count FROM event',
+      );
+      expect(count).toBe(1);
+    });
   });
 
   describe('GET /sync', () => {
