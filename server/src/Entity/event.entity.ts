@@ -21,14 +21,14 @@ export const EVENT_TYPES = [
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
-// id는 클라이언트가 만든다. 같은 id는 한 번만 들어간다.
+// id는 클라이언트가 만든다. 같은 사용자의 같은 id는 한 번만 들어간다(키 = user_id + id, 2026-11-30).
 @Entity('event')
 @Index('idx_event_user_type_ts', ['userId', 'type', 'ts'])
 export class AppEvent {
   @PrimaryColumn({ type: 'uuid' })
   id: string;
 
-  @Column({ name: 'user_id', type: 'uuid' })
+  @PrimaryColumn({ name: 'user_id', type: 'uuid' })
   userId: string;
 
   @Column({ type: 'varchar' })

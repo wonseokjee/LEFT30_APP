@@ -215,7 +215,7 @@ export class SyncService {
           manager.query(
             `INSERT INTO event (id, user_id, type, ts, props)
            VALUES ($1, $2, $3, $4, $5)
-           ON CONFLICT (id) DO NOTHING`,
+           ON CONFLICT (user_id, id) DO NOTHING`,
             [e.id, userId, e.type, e.ts, JSON.stringify(e.props ?? {})],
           ),
         );

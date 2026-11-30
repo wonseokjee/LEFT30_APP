@@ -398,6 +398,22 @@ describe('sync (e2e)', () => {
       expect(result(res).rejected.map(r => r.qid)).toEqual([1, 2]);
     });
 
+    it('다른 사용자가 같은 이벤트 id를 보내도 각자 저장된다(키 = user_id + id, 2026-11-30)', async () => {
+      const id = randomUUID();
+      const item = { qid: 1, id, type: 'ping_answered', ts: '2026-10-21T00:30:00Z' };
+      const other = await login(app, 2002);
+      await post('/events', { items: [item] }).expect(200);
+      const res = await post('/events', { items: [item] }, other.access).expect(200);
+      expect(result(res).accepted).toEqual([1]);
+      const rows = await dataSource.query<{ user_id: string }[]>(
+        'SELECT user_id FROM event WHERE id = $1 ORDER BY user_id',
+        [id],
+      );
+      expect(rows.map(r => r.user_id).sort()).toEqual(
+        [userId, other.userId].sort(),
+      );
+    });
+
     it('DB가 거절하는 항목(jsonb의 \\u0000)만 rejected이고 배치는 200, 나머지는 저장된다(R3, 2026-11-30)', async () => {
       const res = await post('/events', {
         items: [

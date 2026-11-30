@@ -6,6 +6,7 @@ import { AppEvent } from './Entity/event.entity';
 import { Block } from './Entity/block.entity';
 import { Init1792540800000 } from './migrations/1792540800000-Init';
 import { Block1794441600000 } from './migrations/1794441600000-Block';
+import { EventUserKey1796011200000 } from './migrations/1796011200000-EventUserKey';
 
 // 앱과 마이그레이션 CLI가 함께 쓰는 설정. 스키마는 마이그레이션으로만 바꾼다.
 // DATABASE_URL이 있으면(배포: Neon) 그 주소로 SSL 접속하고, 없으면 DB_* 값(로컬·e2e)을 쓴다.
@@ -13,7 +14,11 @@ export function dbOptions(env: NodeJS.ProcessEnv): DataSourceOptions {
   const common = {
     type: 'postgres' as const,
     entities: [User, Slot, Plan, AppEvent, Block],
-    migrations: [Init1792540800000, Block1794441600000],
+    migrations: [
+      Init1792540800000,
+      Block1794441600000,
+      EventUserKey1796011200000,
+    ],
     synchronize: false,
   };
   if (env.DATABASE_URL) {
