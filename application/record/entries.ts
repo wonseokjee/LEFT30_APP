@@ -77,6 +77,13 @@ export async function undoEntry(db: Db, saved: Answer, previous: Answer | null):
   });
 }
 
+// 기록 시트 [지우기](2026-11-30): 그 칸의 알림 답 기록을 지운다. 타이머 세션은 건드리지 않는다(세션 고치기는 보류 E4).
+// 되돌리기는 토스트가 지운 답(previous)을 undoEntry로 다시 쓴다.
+export async function deleteAnswer(db: Db, slotStart: string): Promise<void> {
+  const start = Date.parse(slotStart);
+  await db.transaction((tx) => clearAnswers(tx, start, start + SLOT_MS));
+}
+
 async function clearAnswers(tx: Db, start: number, end: number): Promise<void> {
   await tx.run(
     `DELETE FROM entry WHERE start_at >= ? AND end_at IS NOT NULL AND end_at <= ? AND how NOT IN (${TIMER_IN})`,

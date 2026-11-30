@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { openNodeDb } from '@/test/nodeDb';
 import { migrate } from '@/db/migrate';
 import { MIGRATIONS } from '@/db/schema';
-import { answersIn, continueCandidate, emptyParts, saveEntry, undoEntry, type Answer } from './entries';
+import { answersIn, continueCandidate, deleteAnswer, emptyParts, saveEntry, undoEntry, type Answer } from './entries';
 import { startTimer } from './timerLogic';
 
 const MIN = 60_000;
@@ -246,5 +246,28 @@ describe('쓰기 입구 하나', () => {
       .filter((f) => !ALLOWED.has(f.slice(ROOT.length + 1)) && !f.endsWith(join('db', 'schema.ts')) && !f.endsWith(TIMER))
       .filter((f) => /INSERT\s+INTO\s+entry\b/i.test(readFileSync(f, 'utf8')));
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('deleteAnswer: 기록 시트 [지우기](2026-11-30)', () => {
+  it('그 칸의 알림 답만 지우고, 되돌리면 지운 답이 돌아온다', async () => {
+    const db = await setup();
+    const keep = row('04:30');
+    const gone = row('05:00', { item_id: 'exercise', note: '달리기' });
+    await saveEntry(db, [keep, gone]);
+    await deleteAnswer(db, T('05:00'));
+    expect((await entries(db)).map((e) => e.start_at)).toEqual([ms('04:30')]);
+    await undoEntry(db, gone, gone);
+    const back = (await answersIn(db, [T('05:00')])).get(T('05:00'))!;
+    expect([back.item_id, back.note]).toEqual(['exercise', '달리기']);
+  });
+
+  it('타이머 기록은 지우지 않는다', async () => {
+    const db = await setup();
+    await addTimer(db, 't1', ms('05:00'), ms('05:10'));
+    await saveEntry(db, [row('05:00')]);
+    await deleteAnswer(db, T('05:00'));
+    expect(await entries(db)).toEqual([]);
+    expect(await db.all("SELECT id FROM entry WHERE how = 'stopwatch'")).toHaveLength(1);
   });
 });

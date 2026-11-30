@@ -100,7 +100,7 @@ export default function RecordToast() {
   return (
     <View style={styles.toast}>
       <Text style={[styles.text, failed && styles.failedText]} maxFontSizeMultiplier={MAX_SCALE}>
-        {failed ? SAVE_FAILED_TEXT : `${label} 기록`}
+        {failed ? SAVE_FAILED_TEXT : (lastSaved.text ?? `${label} 기록`)}
       </Text>
       {canMemo && (
         <TouchableOpacity

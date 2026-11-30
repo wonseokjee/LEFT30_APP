@@ -6,6 +6,8 @@ import { answerRows, saveAnswer } from '@/test/legacySlot';
 import { conflictingSlots } from './blockLogic';
 import {
   atLocal,
+  barFrom,
+  barSpan,
   canCheck,
   checkBlock,
   defaultRange,
@@ -150,3 +152,17 @@ describe('(DR-3) 직접 체크', () => {
   });
 });
 
+
+describe('할 일 하루 막대', () => {
+  const blk = (from: string, to: string, day = 21) =>
+    ({ id: 'b', item_id: 'work', title: null, start_at: Date.parse(z(from, day)), end_at: Date.parse(z(to, day)), tz: SEOUL, state: 'planned', ended_how: null, deleted: false, updated_at: 0 }) as const;
+
+  it('06시 전 계획이 없으면 06–24, 있으면 00–24(0~6시 계획도 보임)', () => {
+    expect(barFrom([blk('09:00', '11:00')], TODAY, SEOUL)).toBe(360);
+    const early = blk('00:30', '01:30');
+    expect(barFrom([blk('09:00', '11:00'), early], TODAY, SEOUL)).toBe(0);
+    expect(barSpan(early, TODAY, SEOUL)).toBeNull();
+    expect(barSpan(early, TODAY, SEOUL, 0)).toEqual({ left: 30 / 1440, width: 60 / 1440 });
+    expect(barSpan(blk('12:00', '15:00'), TODAY, SEOUL)).toEqual({ left: 1 / 3, width: 1 / 6 });
+  });
+});

@@ -10,6 +10,7 @@ import { deviceTz, localParts, SLOT_MS } from '@/lib/localTime';
 import { conflictingSlots } from '@/record/blockLogic';
 import { hhmm, withRo } from '@/record/recordLogic';
 import {
+  barFrom,
   barSpan,
   canCheck,
   checkBlock,
@@ -40,7 +41,7 @@ type Toast = { text: string; undo?: () => Promise<void> };
  * Todo 탭(디자인 리뷰 DR-3·4·9·10).
  * 11월 12일 (수)
  * 오늘 목표 / TOEIC 40m / 1h / + 목표       ← 목표 줄(T9, GoalSection)
- * ▓▓▓        ▓▓▓|         ▓▓               ← 하루 막대 06–24, 흰 세로줄 = 지금
+ * ▓▓▓        ▓▓▓|         ▓▓               ← 하루 막대 06–24(06시 전 계획이 있으면 00–24), 흰 세로줄 = 지금
  * ◉ 09:00–11:00 ● 업무 · 메일·회의           ← 체크됨(흐리게)
  * ○ 14:00–16:00 ● 업무 · 보고서 쓰기         ← 끝났으면 원을 눌러 체크, 줄을 누르면 수정, 왼쪽으로 밀면 지우기
  * + 추가
@@ -152,6 +153,8 @@ export default function TodoScreen() {
 
   const range = (b: BlockRow) => `${hhmm(new Date(b.start_at), tz)}–${hhmm(new Date(b.end_at), tz)}`;
   const nowMin = localParts(now, tz).minuteOfDay;
+  // 06시 전 계획이 있으면 막대를 0시부터(barFrom).
+  const from = barFrom(blocks, date, tz);
   const [, month, day] = date.split('-').map(Number);
   const weekday = WEEKDAY[localParts(now, tz).weekday];
 
@@ -246,7 +249,7 @@ export default function TodoScreen() {
             accessibilityLabel={`오늘 계획 ${blocks.length}개, 지금 ${Math.floor(nowMin / 60)}시 ${nowMin % 60}분`}
           >
             {blocks.map((b) => {
-              const span = barSpan(b, date, tz);
+              const span = barSpan(b, date, tz, from);
               if (!span) return null;
               return (
                 <View
@@ -258,10 +261,10 @@ export default function TodoScreen() {
                 />
               );
             })}
-            {nowMin >= 6 * 60 && <View style={[styles.nowLine, { left: `${((nowMin - 360) / 1080) * 100}%` }]} />}
+            {nowMin >= from && <View style={[styles.nowLine, { left: `${((nowMin - from) / (1440 - from)) * 100}%` }]} />}
           </View>
           <View style={styles.barLabels} importantForAccessibility='no-hide-descendants'>
-            {['06', '12', '18', '24'].map((t) => (
+            {(from === 0 ? ['00', '06', '12', '18', '24'] : ['06', '12', '18', '24']).map((t) => (
               <Text key={t} style={styles.barLabel} maxFontSizeMultiplier={MAX_SCALE}>
                 {t}
               </Text>

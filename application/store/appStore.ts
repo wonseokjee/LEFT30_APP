@@ -9,6 +9,7 @@ export type LastSaved = {
   previous: (Answer | null)[]; // saved와 같은 순서
   label: string; // "공부", "8칸 식사"(조사 없이, H12)
   memo: boolean;
+  text?: string; // 토스트 글자를 바꿀 때(지우기: "운동 기록 지움"). 없으면 "{label} 기록"
 };
 
 interface AppState {

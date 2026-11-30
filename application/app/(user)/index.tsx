@@ -54,7 +54,7 @@ export default function UserPage() {
           <Text style={styles.subtitle}>카카오 계정 연동 해제</Text>
           <View style={styles.buttonContainer}>
             <TouchableOpacity style={styles.unlinkButton} onPress={unLinkKakao}>
-              <Text style={styles.buttonText}>카카오 계정 해제하기</Text>
+              <Text style={styles.kakaoText}>카카오 계정 해제하기</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -149,6 +149,11 @@ const useStyles = makeStyles((t) => StyleSheet.create({
   },
   buttonText: {
     color: t.onAcc,
+    fontSize: 16,
+  },
+  // 카카오 노란 바탕은 테마와 상관없이 같으니 글자도 늘 검정 85%(카카오 버튼 안내, 로그인 버튼과 같음)
+  kakaoText: {
+    color: 'rgba(0,0,0,0.85)',
     fontSize: 16,
   },
 }));

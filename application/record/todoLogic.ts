@@ -245,12 +245,15 @@ export async function undoCheck(db: Db, undo: CheckUndo, now: Date): Promise<voi
   await saveBlock(db, { ...undo.block, updated_at: now.getTime() });
 }
 
-// 하루 막대(06–24)에서 블록 위치(0~1).
+// 하루 막대(06–24)에서 블록 위치(0~1). 06시 전에 시작하는 계획이 있는 날은 00–24로 넓힌다(안 보이는 계획이 없게).
 export const BAR_FROM = 6 * 60;
-export function barSpan(block: BlockRow, date: string, tz: string): { left: number; width: number } | null {
-  const s = Math.max(BAR_FROM, minuteOf(block.start_at, date, tz));
+export function barFrom(blocks: BlockRow[], date: string, tz: string): number {
+  return blocks.some((b) => minuteOf(b.start_at, date, tz) < BAR_FROM) ? 0 : BAR_FROM;
+}
+export function barSpan(block: BlockRow, date: string, tz: string, from = BAR_FROM): { left: number; width: number } | null {
+  const s = Math.max(from, minuteOf(block.start_at, date, tz));
   const e = minuteOf(block.end_at, date, tz);
   if (e <= s) return null;
-  const span = DAY_MIN - BAR_FROM;
-  return { left: (s - BAR_FROM) / span, width: (e - s) / span };
+  const span = DAY_MIN - from;
+  return { left: (s - from) / span, width: (e - s) / span };
 }

@@ -3,9 +3,9 @@ import { Modal, Pressable, StyleSheet, TouchableOpacity, View } from 'react-nati
 import { Text } from '@/components/ui/Text';
 import { useRouter, useSegments } from 'expo-router';
 
-import { ANSWER_ITEMS, type BlockRow, type Db } from '@/db/types';
+import { ANSWER_ITEMS, SYSTEM_ITEMS, type BlockRow, type Db } from '@/db/types';
 import { getBlock, tzAt } from '@/db/records';
-import { answerAt, continueCandidate, coveredSlots, freeParts, saveEntry, type Answer, type Candidate } from '@/record/entries';
+import { answerAt, continueCandidate, coveredSlots, deleteAnswer, freeParts, saveEntry, type Answer, type Candidate } from '@/record/entries';
 import AnswerGrid from './AnswerGrid';
 import { logPingAnswered } from '@/scheduler/pingEvents';
 import { deferRun, fillRun, type MissedRun } from '@/record/batchLogic';
@@ -447,6 +447,26 @@ function SlotSheet() {
     }
   };
 
+  // [지우기]: 이미 기록한 칸만. 지운 뒤 토스트 "운동 기록 지움 · 되돌리기"(되돌리면 지운 답을 다시 씀).
+  const remove = async () => {
+    const existing = ready?.existing;
+    if (saving || !existing) return;
+    setSaving(true);
+    try {
+      await deleteAnswer(getRuntime().db, sheetSlot);
+      setSaveFailed(false);
+      closeSheet();
+      const name = ready?.existingName ?? SYSTEM_ITEMS.find((i) => i.id === existing.item_id)?.name ?? '';
+      setLastSaved({ saved: [existing], previous: [existing], label: name, memo: false, text: `${name} 기록 지움` });
+      void rescheduleNow();
+    } catch (e) {
+      console.warn('delete answer failed', e);
+      setSaveFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const isNow = sheetSlot === lastEndedSlot(new Date(), tz);
   const parts = ready?.parts ?? null;
   const covered = parts !== null && parts.length === 0;
@@ -503,6 +523,13 @@ function SlotSheet() {
                 </TouchableOpacity>
               )}
               <AnswerGrid selected={ready?.existing?.item_id ?? null} onPick={(id, name) => choose(id, name, false)} />
+              {ready?.existing && (
+                <TouchableOpacity style={styles.delete} onPress={remove} accessibilityRole='button' accessibilityLabel='이 칸 기록 지우기'>
+                  <Text style={styles.deleteText} maxFontSizeMultiplier={MAX_SCALE}>
+                    지우기
+                  </Text>
+                </TouchableOpacity>
+              )}
             </>
           )}
 
@@ -648,4 +675,7 @@ const useStyles = makeStyles((t) => StyleSheet.create({
     color: t.text,
     fontSize: 13,
   },
+  // [지우기]: 계획 수정 시트와 같은 모양(밑줄 글자)
+  delete: { minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
+  deleteText: { color: t.sub, fontSize: 15, textDecorationLine: 'underline' },
 }));
