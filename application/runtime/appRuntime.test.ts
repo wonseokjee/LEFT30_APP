@@ -93,3 +93,21 @@ describe('syncNow', () => {
     expect(timeout).toHaveBeenLastCalledWith(expect.any(Function), 10_000);
   });
 });
+
+describe('계정 전환 중 동기화 잠금(2026-11-30 /review)', () => {
+  it('pauseSync 뒤에는 보내지 않고 걸린 재시도도 지운다. resumeSync 뒤에 다시 보낸다', async () => {
+    const { runtime } = await freshRuntime();
+    jest.useFakeTimers();
+    mockSync.requestSync.mockResolvedValue({ status: 'retry', sent: 0 });
+    await runtime.syncNow();
+    expect(mockSync.requestSync).toHaveBeenCalledTimes(1);
+    runtime.pauseSync();
+    await jest.advanceTimersByTimeAsync(60_000);
+    await runtime.syncNow();
+    expect(mockSync.requestSync).toHaveBeenCalledTimes(1);
+    runtime.resumeSync();
+    mockSync.requestSync.mockResolvedValue({ status: 'done', sent: 0 });
+    await runtime.syncNow();
+    expect(mockSync.requestSync).toHaveBeenCalledTimes(2);
+  });
+});

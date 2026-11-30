@@ -1,5 +1,5 @@
-import type { BlockRow, Category, Db, EventRow, PlanRow } from './types';
-import { BUILTIN_ITEM_IDS, CATEGORIES } from './types';
+import type { BlockRow, Db, EventRow } from './types';
+import { BUILTIN_ITEM_IDS } from './types';
 
 export type QueueKind = 'slot' | 'plan' | 'event' | 'block';
 
@@ -100,17 +100,24 @@ export async function wipeLocalData(db: Db): Promise<void> {
   });
 }
 
+// 서버 사용자 id. 알림 이벤트 id를 만드는 열쇠로도 쓴다(pingEvents). 지우기 판단에는 쓰지 않는다.
 export const ACCOUNT_KEY = 'account_user_id';
+// 카카오 회원 번호. 사람마다 늘 같아서 "같은 사람인가"는 이것으로 본다(2026-11-30 /review).
+// 서버 id는 같은 사람이어도 서버 DB를 옮기거나 예전 Play Store 앱에서 올라오면 바뀐다.
+export const ACCOUNT_KAKAO_KEY = 'account_kakao_id';
 
-// 로그인 직후: 이 기기의 로컬 데이터가 다른 계정 것이면 지운다(eng review D10).
-// 같은 계정의 재로그인이나 이 기기의 첫 로그인은 지우지 않는다. 보내지 못한 큐를 지키기 위해서다.
-// 지웠으면 true. 예약된 알림 취소는 호출하는 쪽이 한다.
-export async function claimAccount(db: Db, userId: string): Promise<boolean> {
-  const previous = await getSetting<string>(db, ACCOUNT_KEY);
-  if (previous === userId) return false;
-  const wiped = previous !== null;
+/*
+ * 로그인 직후: 이 기기의 로컬 데이터가 다른 사람 것이면 지운다(eng review D10, 기록이 섞이지 않게).
+ * 다른 사람 = 전에 저장한 카카오 번호와 지금 카카오 번호가 다를 때뿐이다.
+ * 카카오 번호를 모르면(예전 앱 토큰으로 자동 진입, 개발용 시작) 지우지 않는다. 기록은 아직 이 폰에만 있어(W2 전) 지우면 되살릴 수 없다.
+ * 지웠으면 true. 예약된 알림 취소는 호출하는 쪽이 한다.
+ */
+export async function claimAccount(db: Db, account: { userId: string; kakaoId: string | null }): Promise<boolean> {
+  const previousKakao = await getSetting<string>(db, ACCOUNT_KAKAO_KEY);
+  const wiped = account.kakaoId !== null && previousKakao !== null && previousKakao !== account.kakaoId;
   if (wiped) await wipeLocalData(db);
-  await setSetting(db, ACCOUNT_KEY, userId);
+  if (account.kakaoId !== null) await setSetting(db, ACCOUNT_KAKAO_KEY, account.kakaoId);
+  await setSetting(db, ACCOUNT_KEY, account.userId);
   return wiped;
 }
 

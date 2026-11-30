@@ -9,7 +9,7 @@ import QuietTimeModal from '@/components/user/quietTimeModal';
 import WithdrawalModal from '@/components/user/withdrawalModal';
 import { readQuiet } from '@/scheduler/scheduler';
 import type { Quiet } from '@/scheduler/plan';
-import { getRuntime } from '@/runtime/appRuntime';
+import { getRuntime, pauseSync } from '@/runtime/appRuntime';
 import DevTools from '@/components/dev/DevTools';
 import PauseSwitch from '@/components/quiet/PauseSwitch';
 import ThemePicker from '@/components/user/ThemePicker';
@@ -26,6 +26,9 @@ export default function UserPage() {
   const unLinkKakao = async () => {
     try {
       await unlink();
+      // 로그아웃과 같이 두 토큰을 모두 지운다(남은 accessToken으로 동기화가 계속 나가지 않게)
+      pauseSync();
+      await SecureStore.deleteItemAsync('accessToken');
       await SecureStore.deleteItemAsync('refreshToken');
       router.replace('/(login)'); // 계정 연동 해제 성공 시 로그인 페이지로 이동
     } catch (error) {

@@ -6,7 +6,6 @@ import { MIGRATIONS } from '@/db/schema';
 import { answersIn, continueCandidate, deleteAnswer, emptyParts, saveEntry, undoEntry, type Answer } from './entries';
 import { startTimer } from './timerLogic';
 
-const MIN = 60_000;
 const T = (hhmm: string) => `2026-11-19T${hhmm}:00.000Z`;
 const ms = (hhmm: string) => Date.parse(T(hhmm));
 

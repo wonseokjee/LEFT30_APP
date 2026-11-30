@@ -11,6 +11,8 @@ import { AuthJWTService } from './JWT/auth.jwt.service';
 
 export type LoginResult = {
   userId: string;
+  // 카카오 회원 번호(사람마다 늘 같음). 앱이 같은 사람인지 볼 때 쓴다(서버 id는 DB를 옮기면 바뀐다).
+  kakaoId: string;
   connectedAt: string;
   accessToken: string;
   refreshToken: string;
@@ -37,6 +39,7 @@ export class AuthService {
 
     return {
       userId,
+      kakaoId: profile.id.toString(),
       connectedAt: profile.connected_at,
       accessToken,
       refreshToken,

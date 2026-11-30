@@ -4,7 +4,6 @@ import { Text } from '@/components/ui/Text';
 
 import { SAVE_FAILED_TEXT } from '@/components/record/texts';
 import { localParts, MINUTE_MS } from '@/lib/localTime';
-import { textOn } from '@/record/categoryStyle';
 import { hhmm } from '@/record/recordLogic';
 import { clamp } from '@/record/timerHome';
 import { MAX_SCALE, useSheet } from './sheetStyle';

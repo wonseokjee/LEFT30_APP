@@ -4,7 +4,7 @@ import type { Router } from 'expo-router';
 import { openNodeDb } from '@/test/nodeDb';
 import { migrate } from '@/db/migrate';
 import { MIGRATIONS } from '@/db/schema';
-import { ACCOUNT_KEY, setSetting } from '@/db/records';
+import { ACCOUNT_KAKAO_KEY, setSetting } from '@/db/records';
 import { afterLogin, NOTIF_ONBOARDED_KEY, QUIET_ONBOARDED_KEY } from './afterLogin';
 
 // 로그인 직후 분기(eng review D7, D10): 계정 전환 정리와 알림 설명 화면 여부.
@@ -19,6 +19,7 @@ jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn() }));
 jest.mock('@/runtime/appRuntime', () => ({
   getRuntime: () => mockRuntime,
   onForeground: jest.fn(),
+  resumeSync: jest.fn(),
 }));
 
 const permissions = Notifications.getPermissionsAsync as jest.Mock;
@@ -30,11 +31,14 @@ function fakeRouter() {
   return { router: { replace } as unknown as Router, replace };
 }
 
+let secure: Record<string, string | null> = {};
+
 beforeEach(async () => {
   jest.clearAllMocks();
   mockRuntime.db = openNodeDb();
   await migrate(mockRuntime.db, MIGRATIONS);
-  secureGet.mockResolvedValue('user-a');
+  secure = { user_id: 'user-a', kakao_id: '1001' };
+  secureGet.mockImplementation(async (k: string) => secure[k] ?? null);
 });
 
 describe('afterLogin 온보딩 분기', () => {
@@ -68,16 +72,16 @@ describe('afterLogin 계정 전환 (D10)', () => {
     await setSetting(mockRuntime.db!, QUIET_ONBOARDED_KEY, true);
   });
 
-  it('다른 계정으로 로그인하면 예약 알림을 모두 취소한다', async () => {
-    await setSetting(mockRuntime.db!, ACCOUNT_KEY, 'user-old');
+  it('다른 카카오 계정으로 로그인하면 예약 알림을 모두 취소한다', async () => {
+    await setSetting(mockRuntime.db!, ACCOUNT_KAKAO_KEY, '9999');
     await afterLogin(fakeRouter().router);
     expect(cancelAll).toHaveBeenCalledTimes(1);
   });
 
-  it('같은 계정이거나 user_id가 없으면(개발용 시작) 알림을 건드리지 않는다', async () => {
-    await setSetting(mockRuntime.db!, ACCOUNT_KEY, 'user-a');
+  it('같은 카카오 계정이거나 user_id가 없으면(개발용 시작) 알림을 건드리지 않는다', async () => {
+    await setSetting(mockRuntime.db!, ACCOUNT_KAKAO_KEY, '1001');
     await afterLogin(fakeRouter().router);
-    secureGet.mockResolvedValue(null);
+    secure = {};
     await afterLogin(fakeRouter().router);
     expect(cancelAll).not.toHaveBeenCalled();
   });

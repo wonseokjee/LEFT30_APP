@@ -50,13 +50,14 @@ export async function resetDb(dataSource: DataSource): Promise<void> {
 export async function login(
   app: NestExpressApplication,
   kakaoId: number,
-): Promise<{ userId: string; access: string; refresh: string }> {
+): Promise<{ userId: string; kakaoId: string; access: string; refresh: string }> {
   const res = await request(app.getHttpServer())
     .get('/auth/kakaoLogin')
     .set('Authorization', `Bearer kakao-${kakaoId}`)
     .expect(200);
   return {
     userId: (res.body as { user_id: string }).user_id,
+    kakaoId: (res.body as { kakao_id: string }).kakao_id,
     access: res.headers['authorization'].replace('Bearer ', ''),
     refresh: res.headers['x-refresh-token'],
   };

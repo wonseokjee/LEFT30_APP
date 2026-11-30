@@ -18,6 +18,8 @@ describe('auth (e2e)', () => {
   it('Kakao 토큰으로 로그인하면 사용자를 만들고 access·refresh를 발급한다', async () => {
     const first = await login(app, 1001);
     expect(first.userId).toMatch(/^[0-9a-f-]{36}$/);
+    // 앱이 같은 사람인지 볼 카카오 회원 번호(서버 id는 DB를 옮기면 바뀐다)
+    expect(first.kakaoId).toBe('1001');
     expect(first.access).toBeTruthy();
     expect(first.refresh).toBeTruthy();
 

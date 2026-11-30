@@ -51,12 +51,32 @@ export function getRuntime(): Runtime {
   return runtime;
 }
 
+/*
+ * 계정이 바뀌는 사이에는 동기화를 멈춘다(2026-11-30 /review).
+ * 로그아웃 뒤 남은 큐(앞 사람의 이벤트)가 다음 사람의 토큰으로 서버에 올라가지 않게:
+ *   로그아웃·새 로그인 시작 → pauseSync() → 토큰 저장 → afterLogin의 계정 정리(claimAccount) → resumeSync()
+ */
+let syncPaused = false;
+
+export function pauseSync(): void {
+  syncPaused = true;
+  if (retryTimer) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+}
+
+export function resumeSync(): void {
+  syncPaused = false;
+}
+
 // 실패하면 5초부터 두 배씩(최대 10분) 늘려 다시 시도한다. 큐는 버리지 않는다.
 export async function syncNow(): Promise<void> {
   if (retryTimer) {
     clearTimeout(retryTimer);
     retryTimer = null;
   }
+  if (syncPaused) return;
   try {
     const result = await getRuntime().sync.requestSync();
     if (result.status === 'needs_login') {

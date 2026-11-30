@@ -39,7 +39,11 @@ export class KakaoApiService {
       ).data;
     } catch (error: unknown) {
       if (error instanceof UnauthorizedException) throw error;
-      console.error('Error fetching Kakao user:', error);
+      // 오류 객체 전체에는 요청 헤더(Authorization: Bearer 카카오 토큰)가 들어 있어 상태·코드만 남긴다
+      console.error(
+        'Error fetching Kakao user:',
+        axios.isAxiosError(error) ? { status: error.response?.status, code: error.code } : String(error),
+      );
       throw new UnauthorizedException('Failed to fetch Kakao user');
     }
     return profile;

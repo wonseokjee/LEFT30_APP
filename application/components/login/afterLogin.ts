@@ -2,7 +2,7 @@ import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import type { Router } from 'expo-router';
 import { claimAccount, getSetting } from '@/db/records';
-import { getRuntime, onForeground } from '@/runtime/appRuntime';
+import { getRuntime, onForeground, resumeSync } from '@/runtime/appRuntime';
 import { useAppStore } from '@/store/appStore';
 
 export const NOTIF_ONBOARDED_KEY = 'notif_onboarded';
@@ -27,9 +27,12 @@ export async function onboardingSteps(): Promise<OnboardingSteps> {
 export async function afterLogin(router: Router): Promise<void> {
   useAppStore.getState().setNeedsLogin(false);
   const userId = await SecureStore.getItemAsync('user_id');
-  if (userId && (await claimAccount(getRuntime().db, userId))) {
+  const kakaoId = await SecureStore.getItemAsync('kakao_id');
+  if (userId && (await claimAccount(getRuntime().db, { userId, kakaoId }))) {
     await Notifications.cancelAllScheduledNotificationsAsync();
   }
+  // 계정 정리가 끝났으니 동기화를 다시 켠다(handleLogin·로그아웃이 멈춰 둠)
+  resumeSync();
   void onForeground();
   const steps = await onboardingSteps();
   router.replace(steps.quiet || steps.notify ? '/(onboarding)' : '/(tabs)');

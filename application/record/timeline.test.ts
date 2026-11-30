@@ -1,7 +1,6 @@
 import { openNodeDb } from '@/test/nodeDb';
 import { migrate } from '@/db/migrate';
 import { MIGRATIONS } from '@/db/schema';
-import type { BlockRow } from '@/db/types';
 import { saveEntry } from './entries';
 import {
   activeMinutesIn,

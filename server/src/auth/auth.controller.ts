@@ -35,6 +35,7 @@ export class AuthController {
     return {
       message: 'Login success',
       user_id: result.userId,
+      kakao_id: result.kakaoId,
       connected_at: result.connectedAt,
     };
   }

@@ -2,12 +2,14 @@ import { openNodeDb } from '@/test/nodeDb';
 import { migrate } from './migrate';
 import { MIGRATIONS } from './schema';
 import {
+  ACCOUNT_KAKAO_KEY,
   ACCOUNT_KEY,
   blocksBetween,
   claimAccount,
   getBlock,
   getSetting,
   saveBlock,
+  setSetting,
   wipeLocalData,
 } from './records';
 import { saveSlot } from '@/test/legacySlot';
@@ -31,29 +33,40 @@ async function setup() {
 const count = async (db: Awaited<ReturnType<typeof setup>>, table: string) =>
   (await db.first<{ n: number }>(`SELECT count(*) AS n FROM ${table}`))!.n;
 
-describe('계정 전환 (D10)', () => {
+describe('계정 전환 (D10, 2026-11-30 카카오 번호로 비교)', () => {
+  const A = { userId: 'user-a', kakaoId: '1001' };
   it('이 기기의 첫 로그인은 기록과 보내지 못한 큐를 지우지 않는다', async () => {
     const db = await setup();
-    expect(await claimAccount(db, 'user-a')).toBe(false);
+    expect(await claimAccount(db, A)).toBe(false);
     expect(await count(db, 'slot')).toBe(1);
     expect(await count(db, 'sync_queue')).toBe(1);
-    expect(await getSetting(db, ACCOUNT_KEY)).toBe('user-a');
+    expect([await getSetting(db, ACCOUNT_KEY), await getSetting(db, ACCOUNT_KAKAO_KEY)]).toEqual(['user-a', '1001']);
   });
 
-  it('같은 계정으로 다시 로그인하면 그대로 둔다', async () => {
+  it('같은 카카오 계정이면 서버 id가 바뀌어도(서버 DB 이전, 예전 앱에서 올라옴) 지우지 않는다', async () => {
     const db = await setup();
-    await claimAccount(db, 'user-a');
-    expect(await claimAccount(db, 'user-a')).toBe(false);
-    expect(await count(db, 'sync_queue')).toBe(1);
+    await claimAccount(db, A);
+    expect(await claimAccount(db, { userId: 'user-a-new', kakaoId: '1001' })).toBe(false);
+    expect(await count(db, 'slot')).toBe(1);
+    expect(await getSetting(db, ACCOUNT_KEY)).toBe('user-a-new');
   });
 
-  it('다른 계정으로 로그인하면 이전 사람의 기록과 큐를 지우고 새 계정을 기억한다', async () => {
+  it('카카오 번호를 모르면(예전 토큰 자동 진입·개발용 시작) 지우지 않는다', async () => {
     const db = await setup();
-    await claimAccount(db, 'user-a');
-    expect(await claimAccount(db, 'user-b')).toBe(true);
+    await setSetting(db, ACCOUNT_KEY, 'old-server-id');
+    expect(await claimAccount(db, { userId: 'user-x', kakaoId: null })).toBe(false);
+    await claimAccount(db, A);
+    expect(await claimAccount(db, { userId: 'user-b', kakaoId: null })).toBe(false);
+    expect(await count(db, 'slot')).toBe(1);
+  });
+
+  it('다른 카카오 계정이면 이전 사람의 기록과 큐를 지우고 새 계정을 기억한다(섞이지 않게)', async () => {
+    const db = await setup();
+    await claimAccount(db, A);
+    expect(await claimAccount(db, { userId: 'user-b', kakaoId: '2002' })).toBe(true);
     expect(await count(db, 'slot')).toBe(0);
     expect(await count(db, 'sync_queue')).toBe(0);
-    expect(await getSetting(db, ACCOUNT_KEY)).toBe('user-b');
+    expect([await getSetting(db, ACCOUNT_KEY), await getSetting(db, ACCOUNT_KAKAO_KEY)]).toEqual(['user-b', '2002']);
   });
 });
 

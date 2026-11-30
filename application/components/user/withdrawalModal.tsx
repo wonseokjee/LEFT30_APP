@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import BasicModal from '../asset/basicModal';
 import React from 'react';
 import { withdrawUser } from '@/api/userApi';
-import { clearAfterWithdrawal } from '@/runtime/appRuntime';
+import { clearAfterWithdrawal, pauseSync } from '@/runtime/appRuntime';
 
 type SetWithdrawalModalVisibleProps = {
   setWithdrawalModalVisible: (visible: boolean) => void;
@@ -27,7 +27,6 @@ const WithdrawalModal: React.FC<SetWithdrawalModalVisibleProps> = ({
   };
   const handleCancel = () => {
     setWithdrawalModalVisible(false);
-    console.log('setWithdrawalModalVisible을 취소를 눌렀습니다.');
   };
   const [exit, setExit] = React.useState(false);
   //확인
@@ -39,9 +38,12 @@ const WithdrawalModal: React.FC<SetWithdrawalModalVisibleProps> = ({
       return;
     }
     await clearAfterWithdrawal();
+    // 계정이 바뀌는 사이 남은 큐가 다음 사람 토큰으로 올라가지 않게 동기화를 멈춘다
+    pauseSync();
     await SecureStore.deleteItemAsync('accessToken');
     await SecureStore.deleteItemAsync('refreshToken');
     await SecureStore.deleteItemAsync('user_id');
+    await SecureStore.deleteItemAsync('kakao_id');
     //카카오 unlink
     await unlink();
     //회원탈퇴 로직
@@ -50,7 +52,6 @@ const WithdrawalModal: React.FC<SetWithdrawalModalVisibleProps> = ({
   const handleFinalCheckCancel = () => {
     setFinalCheckWithdrawalModalVisible(false);
     setWithdrawalModalVisible(false);
-    console.log('setFinalCheckWithdrawalModalVisible을 취소를 눌렀습니다.');
   };
 
   const handleExitConfirm = async () => {

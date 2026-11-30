@@ -1,7 +1,7 @@
 import Entypo from '@expo/vector-icons/build/Entypo';
-import { StyleSheet, TouchableOpacity } from 'react-native';
+import { TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
-import { makeStyles, useTheme } from '@/theme/theme';
+import { useTheme } from '@/theme/theme';
 
 export default function TabHeaderTitle() {
   const t = useTheme();
@@ -9,7 +9,6 @@ export default function TabHeaderTitle() {
   return (
     <TouchableOpacity
       onPress={() => {
-        /* 원하는 동작 */
         router.replace('/(tabs)');
       }}
     >
@@ -17,4 +16,4 @@ export default function TabHeaderTitle() {
     </TouchableOpacity>
   );
 }
-const useStyles = makeStyles((t) => StyleSheet.create({}));
+
