@@ -149,23 +149,23 @@ describe('신호와 알림 쉬는 구간', () => {
     ]);
   });
 
-  it('일시정지 중에는 신호가 없고 알림은 끝없이 쉰다. 재개하면 남은 신호를 멈춘 만큼 미뤄 다시 건다', async () => {
+  it('일시정지 중에는 신호가 없고 알림은 멈춘 뒤 24시간(자동 정지)까지 쉰다. 재개하면 남은 신호를 멈춘 만큼 미뤄 다시 건다', async () => {
     const db = await setup();
     await startTimer(db, { kind: 'pomodoro', itemId: 'focus', now: at(0), tz, pomodoro: { ...POMO, rounds: 1 } });
     await pauseTimer(db, at(10));
     let r = (await readRunning(db))!;
     expect(timerSignals(r, at(12))).toEqual([]);
-    expect(coverUntil(r)).toBe(Infinity);
+    expect(coverUntil(r)).toBe(at(10 + 24 * 60));
     await resumeTimer(db, at(20));
     r = (await readRunning(db))!;
     expect(timerSignals(r, at(20)).map((s) => (s.fireAt - T0) / MIN)).toEqual([35, 40]);
     expect(coverUntil(r)).toBe(at(40));
   });
 
-  it('스톱워치는 끝을 몰라 알림을 계속 쉬고, 타이머는 정한 끝에 신호 하나', async () => {
+  it('스톱워치는 집중 24시간(자동 정지)까지 알림을 쉬고, 타이머는 정한 끝에 신호 하나', async () => {
     const db = await setup();
     await startTimer(db, { kind: 'stopwatch', itemId: 'focus', now: at(0), tz });
-    expect(coverUntil((await readRunning(db))!)).toBe(Infinity);
+    expect(coverUntil((await readRunning(db))!)).toBe(at(24 * 60));
     await stopTimer(db, at(1));
     await startTimer(db, { kind: 'timer', itemId: 'focus', now: at(2), tz, minutes: 45 });
     const r = (await readRunning(db))!;

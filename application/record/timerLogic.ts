@@ -381,11 +381,15 @@ export function timerSignals(r: Running, now: number): TimerSignal[] {
 }
 
 /*
- * 30분 알림을 쉬는 구간 [entry.start_at, coverUntil](D2). 스톱워치와 일시정지 중은 끝을 모른다(Infinity).
+ * 30분 알림을 쉬는 구간 [entry.start_at, coverUntil](D2).
  * 타이머는 정한 끝까지(끝 시트를 기다리는 동안은 다시 묻는다, 옛 집중 블록과 같음), 뽀모도로는 마지막 바퀴 끝까지.
+ * 스톱워치와 일시정지 중은 끝을 모르지만 24시간 자동 정지 시각까지만 쉰다(2026-11-30 /review).
+ * 자동 정지는 앱을 열 때만 돌아서, 앱을 안 열어도 그 뒤 칸부터는 30분 알림이 다시 온다.
  */
 export function coverUntil(r: Running): number {
-  if (openPause(r) || r.entry.planned_end_at === null) return Infinity;
+  const open = openPause(r);
+  if (open) return open.start_at + AUTO_STOP_MS;
+  if (r.entry.planned_end_at === null) return activeReachAt(r.entry, r.pauses, AUTO_STOP_MS);
   return r.entry.planned_end_at;
 }
 

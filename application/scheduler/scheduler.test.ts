@@ -481,11 +481,12 @@ describe('타이머와 알림', () => {
   const signals = (fake: ReturnType<typeof fakeNotifier>) =>
     [...fake.scheduled.entries()].filter(([k]) => k.startsWith('timer:')).map(([, v]) => [v.fireAt, v.body]).sort();
 
-  it('스톱워치가 도는 동안 시작 뒤 30분 알림은 하나도 없다', async () => {
+  it('스톱워치가 도는 동안 30분 알림은 쉬고, 자동 정지 시각(공부 24시간) 뒤 칸부터 다시 건다', async () => {
     const { db, fake, scheduler } = await setup();
     await startTimer(db, { kind: 'stopwatch', itemId: 'focus', now: t(0), tz: SEOUL });
     await scheduler.reschedule();
-    expect(pings(fake)).toEqual([]);
+    // 앱을 안 열어 자동 정지가 돌지 않아도 다음 날 같은 시각 뒤부터는 알림이 온다(2026-11-30 /review)
+    expect(pings(fake)[0]).toBe('2026-10-22T01:30:00.000Z');
   });
 
   it('정지하면 다음 :00/:30부터 30분 알림이 다시 걸린다', async () => {
@@ -535,7 +536,8 @@ describe('타이머와 알림', () => {
     await pauseTimer(db, t(10));
     await scheduler.reschedule();
     expect(signals(fake)).toEqual([]);
-    expect(pings(fake)).toEqual([]); // 일시정지 중에는 길이와 상관없이 쉼(RESUME)
+    // 일시정지 중에는 쉬되, 멈춘 뒤 24시간(자동 정지) 뒤 칸부터 다시 건다(2026-11-30 /review)
+    expect(pings(fake)[0]).toBe('2026-10-22T01:30:00.000Z');
 
     setNow(new Date(t(20)));
     await resumeTimer(db, t(20));
