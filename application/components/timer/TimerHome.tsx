@@ -10,6 +10,7 @@ import {
   DIGIT_EM,
   labelLine,
   lastDigitShift,
+  numWidth,
   roomLayout,
   type RoomLayout,
 } from '@/components/home/roomLayout';
@@ -285,7 +286,7 @@ export default function TimerHome({ showBars }: { showBars: boolean }) {
             style={[
               styles.abs,
               {
-                right: L.cat.right,
+                left: L.cat.left,
                 height: pose === 'sleep' ? L.cat.sleepHeight : L.cat.height,
                 width: (pose === 'sleep' ? L.cat.sleepHeight : L.cat.height) * CAT_RATIO[pose],
                 top: L.surfaceY - (pose === 'sleep' ? L.cat.sleepHeight : L.cat.height) + 4 * L.k,
@@ -435,7 +436,7 @@ function BigNumber(p: { L: RoomLayout; text: string; label: string; speech: stri
   const line = labelLine(p.text, num);
   return (
     <View
-      style={[styles.abs, { left: p.L.numLeft, top: p.L.surfaceY - JUA_ASCENT * num - 26 }]}
+      style={[styles.abs, { left: p.L.numRight - numWidth(p.text, num), top: p.L.surfaceY - JUA_ASCENT * num - 26 }]}
       accessible
       accessibilityLabel={p.speech}
     >

@@ -47,8 +47,8 @@ export type RoomLayout = {
   desk: { left: number; top: number; width: number; height: number };
   surfaceY: number; // 숫자 칸 아래 끝·고양이 발
   num: number; // 큰 숫자 글자 크기
-  numLeft: number;
-  cat: { right: number; height: number; sleepHeight: number };
+  numRight: number; // 큰 숫자 오른쪽 끝 고정선(초 자리가 늘 같은 곳, 2026-11-30)
+  cat: { left: number; height: number; sleepHeight: number };
   buttonTop: number;
   linesBottom: number; // 줄 묶음 아래 끝(위에서부터). 묶음은 이 선에서 위로 쌓인다
 };
@@ -81,8 +81,10 @@ export function roomLayout(width: number, height: number): RoomLayout {
     desk,
     surfaceY,
     num,
-    numLeft: SIDE * k - (num * (DIGIT_EM - 0.56)) / 2, // 칸 안 여백만큼 당겨 첫 글자가 여백 선에서 시작
-    cat: { right: 10 * k, height: 70 * k, sleepHeight: 52 * k },
+    // 오른쪽 끝 = 예전 왼쪽 맞춤 때 시:분:초 8칸이 끝나던 자리. 칸이 늘면 숫자는 왼쪽으로 자란다.
+    numRight: SIDE * k - (num * (DIGIT_EM - 0.56)) / 2 + numWidth('00:00:00', num),
+    // 고양이는 책상 왼쪽 끝(숫자가 오른쪽에 붙어 왼쪽이 빈다). 시 자리를 가려도 된다(G23).
+    cat: { left: 10 * k, height: 70 * k, sleepHeight: 52 * k },
     buttonTop,
     linesBottom: buttonTop - LINES_GAP,
   };
@@ -95,9 +97,14 @@ export function lastDigitShift(digit: string, num: number): number {
   return ((DIGIT_EM * 1000 - adv) / 1000) * num / 4;
 }
 
-// 라벨 고정선(숫자 상자 왼쪽에서): 마지막 칸 오른쪽 끝 − 4.1(80 기준).
-export function labelLine(text: string, num: number): number {
+// 숫자 칸들의 폭(숫자 0.63em, 콜론 0.3em).
+export function numWidth(text: string, num: number): number {
   let w = 0;
   for (const ch of text) w += (ch === ':' ? COLON_EM : DIGIT_EM) * num;
-  return w - (4.1 * num) / 80;
+  return w;
+}
+
+// 라벨 고정선(숫자 상자 왼쪽에서): 마지막 칸 오른쪽 끝 − 4.1(80 기준).
+export function labelLine(text: string, num: number): number {
+  return numWidth(text, num) - (4.1 * num) / 80;
 }
