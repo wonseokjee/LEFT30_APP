@@ -160,13 +160,8 @@ export function TimelineBody(p: {
             <Text style={styles.nowText} maxFontSizeMultiplier={1} numberOfLines={1}>
               {hhmm(now, tz)}
             </Text>
-            {/* 열 배치를 그대로 따라 그려 선은 오늘 열에만(어제 열은 지금이 아니다) */}
-            {p.days.map((d, i) => (
-              <React.Fragment key={d.date}>
-                {i > 0 && <View style={styles.nowGap} />}
-                <View style={d.date === p.today ? styles.nowLine : styles.nowSkip} />
-              </React.Fragment>
-            ))}
+            {/* 선은 모든 열을 가로지른다(어제 열에서도 같은 시각을 보는 눈금, 2026-11-30 사용자 결정) */}
+            <View style={styles.nowLine} />
           </View>
         )}
       </ScrollView>
@@ -267,8 +262,6 @@ const useStyles = makeStyles((t) => {
       fontSize: 13,
     },
     nowLine: { flex: 1, height: 2, backgroundColor: C.acc },
-    nowSkip: { flex: 1 },
-    nowGap: { width: StyleSheet.hairlineWidth + GAP },
     overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
     sheet: { backgroundColor: '#1c1a18', paddingHorizontal: 24, paddingTop: 8, paddingBottom: 32, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
     handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: C.line, marginBottom: 16 },
