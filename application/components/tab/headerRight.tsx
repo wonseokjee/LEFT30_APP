@@ -32,7 +32,8 @@ export default function TabHeaderRight() {
     {
       label: '계정 관리',
       onPress: async () => {
-        router.replace('/(user)');
+        // push: 뒤로 가기로 탭 화면에 돌아온다(replace면 앱이 닫혔다)
+        router.push('/(user)');
       },
     },
     {
