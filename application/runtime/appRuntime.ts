@@ -1,8 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import type { Db } from '@/db/types';
-import { openAppDb } from '@/db/expoDb';
-import { initDb, type InitResult } from '@/db/migrate';
-import { MIGRATIONS } from '@/db/schema';
+import { type InitResult } from '@/db/migrate';
+import { openReadyDb } from '@/db/ready';
 import { noteTz, wipeLocalData } from '@/db/records';
 import { backoffMs, createSyncEngine } from '@/sync/engine';
 import { httpTransport, secureStoreAuth } from '@/sync/http';
@@ -29,8 +28,8 @@ let failures = 0;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
 export async function bootRuntime(): Promise<InitResult> {
-  const db = await openAppDb();
-  const result = await initDb(db, MIGRATIONS);
+  // 백그라운드 작업과 같은 약속을 써서 마이그레이션을 한 번만 돌린다(db/ready.ts)
+  const { db, result } = await openReadyDb();
   if (!result.ok) return result;
   runtime = {
     db,
