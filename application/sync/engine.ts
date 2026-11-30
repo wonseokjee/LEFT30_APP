@@ -68,6 +68,8 @@ export type SyncOptions = {
 const MAX_ITEMS = 500;
 // 서버 상한 1MB보다 여유를 둔다.
 const MAX_BYTES = 900_000;
+// 5xx일 때 이보다 큰 배치만 반으로 나눠 다시 보낸다.
+const RETRY_SPLIT_MIN = 50;
 
 export function createSyncEngine(opts: SyncOptions) {
   const maxItems = opts.maxItems ?? MAX_ITEMS;
@@ -150,6 +152,14 @@ export function createSyncEngine(opts: SyncOptions) {
     if (res.status === 400) {
       await deadLetter(rows, 'batch rejected (400)');
       return 'ok';
+    }
+    // 5xx(큰 배치의 시간 초과 등): 큰 배치는 반으로 나눠 한 번 더 해 본다(2026-11-30 /review).
+    // RETRY_SPLIT_MIN건 이하면 나누지 않고 나중에 다시(서버가 잠깐 멈췄을 때 요청이 불어나지 않게). 버리지는 않는다.
+    if (res.status >= 500 && rows.length > RETRY_SPLIT_MIN) {
+      const half = Math.ceil(rows.length / 2);
+      const first = await sendChunk(kind, rows.slice(0, half), refreshed);
+      if (first !== 'ok') return first;
+      return sendChunk(kind, rows.slice(half), refreshed);
     }
     return 'retry';
   }

@@ -267,3 +267,67 @@ describe('동기화 큐', () => {
     expect([1, 2, 3, 10, 20].map(backoffMs)).toEqual([5_000, 10_000, 20_000, 600_000, 600_000]);
   });
 });
+
+describe('실패 처리(2026-11-30 /review)', () => {
+  const deadIds = async (db: Awaited<ReturnType<typeof setup>>['db']) =>
+    (await db.all<{ queue_id: number }>('SELECT queue_id FROM sync_dead_letter ORDER BY queue_id')).map((r) => r.queue_id);
+
+  it('5xx가 나면 큰 배치는 반으로 나눠 다시 보낸다', async () => {
+    const { db, server, engine, queueIds } = await setup();
+    for (let i = 0; i < 60; i++) await saveSlot(db, slot(i));
+    server.use(async (p, b) => (b.items.length > 30 ? { status: 504 } : server.accept(p, b)));
+    expect((await engine.requestSync()).status).toBe('done');
+    expect(await queueIds()).toEqual([]);
+    expect(server.calls.map((c) => c.qids.length)).toEqual([60, 30, 30]);
+  });
+
+  it('작은 배치의 5xx는 나누지 않고 나중에 다시 보낸다(버리지 않음)', async () => {
+    const { db, server, engine, queueIds } = await setup();
+    for (let i = 0; i < 3; i++) await saveSlot(db, slot(i));
+    server.use(async () => ({ status: 503 }));
+    expect((await engine.requestSync()).status).toBe('retry');
+    expect(server.calls).toHaveLength(1);
+    expect(await queueIds()).toEqual([1, 2, 3]);
+    expect(await deadIds(db)).toEqual([]);
+  });
+
+  it('400이면 그 배치 전체를 실패 보관함으로 옮긴다', async () => {
+    const { db, server, engine, queueIds } = await setup();
+    await saveSlot(db, slot(0));
+    await saveSlot(db, slot(1));
+    server.use(async (p, b) => (p === '/sync/slots' ? { status: 400 } : server.accept(p, b)));
+    await engine.requestSync();
+    expect(await deadIds(db)).toEqual([1, 2]);
+    expect(await db.first('SELECT reason FROM sync_dead_letter WHERE queue_id = 1')).toEqual({ reason: 'batch rejected (400)' });
+    // 실패마다 sync_rejected 이벤트를 남기고, 그 이벤트는 다음에 보낸다
+    expect((await queueIds()).length).toBe(0);
+  });
+
+  it('413이 한 건까지 이어지면 그 건만 실패 보관함으로 옮긴다', async () => {
+    const { db, server, engine } = await setup();
+    for (let i = 0; i < 4; i++) await saveSlot(db, slot(i));
+    server.use(async (p, b) => (p === '/sync/slots' ? { status: 413 } : server.accept(p, b)));
+    await engine.requestSync();
+    expect(await deadIds(db)).toEqual([1, 2, 3, 4]);
+    expect(await db.first("SELECT count(*) AS n FROM sync_dead_letter WHERE reason = 'payload too large'")).toEqual({ n: 4 });
+  });
+
+  it('거절된 sync_rejected 이벤트는 새 이벤트를 만들지 않아 끝난다(무한 반복 방지)', async () => {
+    const { db, server, engine, queueIds } = await setup();
+    await saveSlot(db, slot(0));
+    server.use(async (_p, b) => ({ status: 200, data: { accepted: [], rejected: b.items.map((i) => ({ qid: i.qid, reason: 'bad' })) } }));
+    expect((await engine.requestSync()).status).toBe('done');
+    expect(await queueIds()).toEqual([]);
+  });
+
+  it('maxBytes를 넘지 않게 배치를 나눈다', async () => {
+    const db = openNodeDb();
+    await migrate(db, MIGRATIONS);
+    const server = fakeServer();
+    for (let i = 0; i < 4; i++) await saveSlot(db, slot(i));
+    const one = (await db.first<{ n: number }>('SELECT length(payload) AS n FROM sync_queue WHERE id = 1'))!.n + 32;
+    const engine = createSyncEngine({ db, transport: server.transport, auth: { refresh: async () => 'denied' }, getTz: () => 'Asia/Seoul', maxBytes: one * 2 });
+    await engine.requestSync();
+    expect(server.calls.map((c) => c.qids)).toEqual([[1, 2], [3, 4]]);
+  });
+});
