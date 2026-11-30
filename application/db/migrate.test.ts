@@ -79,6 +79,32 @@ describe('로컬 SQLite 마이그레이션(R1)', () => {
     expect(await blocksBetween(db, Date.parse('2026-10-21T00:00:00.000Z'), Date.parse('2026-10-22T00:00:00.000Z'))).toHaveLength(1);
   });
 
+  it('(v2 고침) 보낸 마지막 큐 뒤에도 순번을 이어 받아 id를 다시 쓰지 않는다', async () => {
+    const db = openNodeDb();
+    await migrate(db, MIGRATIONS.filter((m) => m.version === 1));
+    for (const min of ['00', '30']) await saveSlot(db, { ...slot, slot_start: `2026-10-21T00:${min}:00.000Z` });
+    await saveSlot(db, { ...slot, slot_start: '2026-10-21T01:00:00.000Z' });
+    await db.run('DELETE FROM sync_queue WHERE id = 3'); // 가장 최근 항목은 이미 보냄
+    await migrate(db, MIGRATIONS);
+    await db.run("INSERT INTO sync_queue (kind, payload, created_at) VALUES ('event', '{}', 'x')");
+    expect((await db.all<{ id: number }>('SELECT id FROM sync_queue ORDER BY id')).map((r) => r.id)).toEqual([1, 2, 4]);
+    expect(await db.all("SELECT seq FROM sqlite_sequence WHERE name = 'sync_queue'")).toEqual([{ seq: 4 }]);
+  });
+
+  it('(v7) 고치기 전 v2가 남긴 순번 두 행을 가장 큰 값 하나로 정리해 실패 보관함 id와 겹치지 않는다', async () => {
+    const db = openNodeDb();
+    await migrate(db, MIGRATIONS.filter((m) => m.version <= 6));
+    await db.run("INSERT INTO sync_queue (kind, payload, created_at) VALUES ('event', '{}', 'x')"); // id 1
+    await db.run("INSERT INTO sync_dead_letter (queue_id, kind, payload, reason, rejected_at) VALUES (3, 'event', '{}', 'r', 'x')");
+    // 옛 v2의 상태를 흉내 낸다: 같은 이름 행 둘(앞의 작은 값이 쓰인다)
+    await db.run("DELETE FROM sqlite_sequence WHERE name = 'sync_queue'");
+    await db.run("INSERT INTO sqlite_sequence (name, seq) VALUES ('sync_queue', 2), ('sync_queue', 1)");
+    await migrate(db, MIGRATIONS);
+    expect(await db.all("SELECT seq FROM sqlite_sequence WHERE name = 'sync_queue'")).toEqual([{ seq: 3 }]);
+    await db.run("INSERT INTO sync_queue (kind, payload, created_at) VALUES ('event', '{}', 'x')");
+    expect((await db.all<{ id: number }>('SELECT id FROM sync_queue ORDER BY id')).map((r) => r.id)).toEqual([1, 4]);
+  });
+
   it('실패한 버전은 통째로 롤백되고 데이터와 버전은 그대로다', async () => {
     const db = openNodeDb();
     await migrate(db, MIGRATIONS);

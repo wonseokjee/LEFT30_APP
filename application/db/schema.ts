@@ -96,8 +96,14 @@ export const MIGRATIONS: Migration[] = [
         );
         INSERT INTO sync_queue_v2 (id, kind, payload, created_at)
           SELECT id, kind, payload, created_at FROM sync_queue;
-        INSERT OR REPLACE INTO sqlite_sequence (name, seq)
-          SELECT 'sync_queue_v2', seq FROM sqlite_sequence WHERE name = 'sync_queue';
+        -- sqlite_sequence에는 이름 UNIQUE가 없어 INSERT OR REPLACE는 행을 하나 더 만든다(2026-11-30 /review).
+        -- 위 INSERT가 만든 행을 지우고, 옛 순번과 옮긴 최대 id 중 큰 값 하나만 남긴다.
+        DELETE FROM sqlite_sequence WHERE name = 'sync_queue_v2';
+        INSERT INTO sqlite_sequence (name, seq)
+          SELECT 'sync_queue_v2', COALESCE(MAX(v), 0) FROM (
+            SELECT seq AS v FROM sqlite_sequence WHERE name = 'sync_queue'
+            UNION ALL SELECT MAX(id) FROM sync_queue_v2
+          );
         DROP TABLE sync_queue;
         ALTER TABLE sync_queue_v2 RENAME TO sync_queue;
       `);
@@ -208,6 +214,24 @@ export const MIGRATIONS: Migration[] = [
         DROP TABLE block;
         ALTER TABLE block_v6 RENAME TO block;
         CREATE INDEX block_start ON block (start_at);
+      `);
+    },
+  },
+  {
+    // 고치기 전 v2를 거친 기기: sync_queue 순번 행이 둘일 수 있다(앞의 작은 값이 쓰여 큐 id가 다시 쓰이고,
+    // 실패 보관함 queue_id와 겹치면 옛 행을 덮어쓴다). 가장 큰 값(옛 순번·남은 큐·실패 보관함) 하나로 정리한다(2026-11-30 /review).
+    version: 7,
+    up: async (tx) => {
+      await tx.exec(`
+        CREATE TEMP TABLE seq_v7 AS
+          SELECT COALESCE(MAX(v), 0) AS v FROM (
+            SELECT seq AS v FROM sqlite_sequence WHERE name = 'sync_queue'
+            UNION ALL SELECT MAX(id) FROM sync_queue
+            UNION ALL SELECT MAX(queue_id) FROM sync_dead_letter
+          );
+        DELETE FROM sqlite_sequence WHERE name = 'sync_queue';
+        INSERT INTO sqlite_sequence (name, seq) SELECT 'sync_queue', v FROM seq_v7;
+        DROP TABLE seq_v7;
       `);
     },
   },
