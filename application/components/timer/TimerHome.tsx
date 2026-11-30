@@ -41,11 +41,15 @@ import {
 } from '@/record/timerHome';
 import {
   cancelStop,
+  clearAutoStopped,
+  moveAutoStopEnd,
   pauseTimer,
   readAfterTimer,
+  readAutoStopped,
   readRunning,
   resumeTimer,
   stopTimer,
+  type AutoStopped,
   type Running,
   type Stopped,
 } from '@/record/timerLogic';
@@ -54,7 +58,7 @@ import { readPause, readQuiet } from '@/scheduler/scheduler';
 import { useAppStore } from '@/store/appStore';
 import { syncOngoing } from '@/notifications/ongoingTask';
 import { makeStyles, useTheme } from '@/theme/theme';
-import ForgotSheet from './ForgotSheet';
+import ForgotSheet, { when } from './ForgotSheet';
 import { MAX_SCALE } from './sheetStyle';
 import TimerStartSheet from './TimerStartSheet';
 
@@ -71,6 +75,24 @@ const CAT_RATIO = { sit_watch: 1392 / 1130, loaf: 1545 / 1018, sleep: 1392 / 113
 
 // "계속"을 누른 세션은 앱이 살아 있는 동안 다시 묻지 않는다(D11).
 const forgotAsked = new Set<string>();
+
+// 24시간 자동 정지 알림(2026-11-30): 앱을 다시 열어 홈에 오면 한 번 보인다.
+type AutoNote = { s: AutoStopped; start: number; tz: string; name: string };
+
+async function loadAutoNote(db: Db): Promise<AutoNote | null> {
+  const s = await readAutoStopped(db);
+  if (!s) return null;
+  const e = await db.first<{ start_at: number; end_at: number | null; tz: string; item_id: string }>(
+    'SELECT start_at, end_at, tz, item_id FROM entry WHERE id = ? AND deleted = 0',
+    [s.entryId],
+  );
+  // 그사이 지워졌거나 끝이 바뀌었으면(다른 기기 등) 알릴 것이 없다.
+  if (!e || e.end_at !== s.endAt) {
+    await clearAutoStopped(db);
+    return null;
+  }
+  return { s, start: e.start_at, tz: e.tz, name: (await getItem(db, e.item_id))?.name ?? STUDY_NAME };
+}
 
 // 정지 뒤 5초 줄(J6): 1줄 "TOEIC 00:42:10 기록 · 정지 취소", 2줄 정지한 순간의 바닥 줄, 3줄 "30분 알림 다시 켬"
 type StopNote = { stopped: Stopped; text: string; study: { text: string; speech: string } | null; pingsBack: boolean };
@@ -108,6 +130,7 @@ export default function TimerHome({ showBars }: { showBars: boolean }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<StopNote | null>(null);
   const [forgot, setForgot] = useState<number | null>(null);
+  const [auto, setAuto] = useState<AutoNote | null>(null);
   const [barsOn, setBarsOn] = useState(true);
   // null = 불러오는 중(그리지 않음, D32), 'failed' = 그 줄만 "불러오지 못했어요 · 다시 시도"(D30)
   const [today, setToday] = useState<Today | 'failed' | null>(null);
@@ -129,6 +152,9 @@ export default function TimerHome({ showBars }: { showBars: boolean }) {
           });
         if (!r) {
           setForgot(null);
+          loadAutoNote(db)
+            .then(setAuto)
+            .catch((e) => console.warn('auto stop note failed', e));
           const [quiet, pause] = await Promise.all([readQuiet(db), readPause(db)]);
           setIdle(idleState({ now: Date.now(), tz: deviceTz(), quiet, pause }));
           return;
@@ -333,8 +359,11 @@ export default function TimerHome({ showBars }: { showBars: boolean }) {
 
           {view && running && forgot !== null && (
             <ForgotSheet
-              running={running}
-              hours={forgot}
+              title={`${forgot}시간째 진행 중, 끝난 시각을 고칠까요?`}
+              start={running.entry.start_at}
+              tz={running.entry.tz}
+              keepLabel='계속'
+              saveLabel='이 시각에 정지'
               onKeep={() => {
                 forgotAsked.add(running.entry.id);
                 setForgot(null);
@@ -343,6 +372,30 @@ export default function TimerHome({ showBars }: { showBars: boolean }) {
                 forgotAsked.add(running.entry.id);
                 setForgot(null);
                 await act(() => stopAt(at));
+              }}
+            />
+          )}
+          {!running && auto && !starting && (
+            <ForgotSheet
+              title={
+                auto.s.paused
+                  ? `${auto.name} · 하루 넘게 일시정지해서 멈춘 ${when(auto.s.endAt, auto.tz)}에 정지했어요`
+                  : `${auto.name} · 24시간이 넘어 ${when(auto.s.endAt, auto.tz)}에 자동으로 정지했어요. 끝난 시각을 고칠까요?`
+              }
+              start={auto.start}
+              tz={auto.tz}
+              maxAt={auto.s.endAt}
+              keepLabel={auto.s.paused ? '확인' : '그대로 두기'}
+              saveLabel='이 시각으로 고치기'
+              editable={!auto.s.paused}
+              onKeep={() => {
+                setAuto(null);
+                void clearAutoStopped(getRuntime().db).catch((e) => console.warn('auto stop clear failed', e));
+              }}
+              onStopAt={async (at) => {
+                await moveAutoStopEnd(getRuntime().db, auto.s, at, Date.now());
+                setAuto(null);
+                useAppStore.getState().bumpBlocks();
               }}
             />
           )}

@@ -3,11 +3,10 @@ import { Modal, Pressable, StyleSheet, TouchableOpacity, View } from 'react-nati
 import { Text } from '@/components/ui/Text';
 
 import { SAVE_FAILED_TEXT } from '@/components/record/texts';
-import { MINUTE_MS } from '@/lib/localTime';
+import { localParts, MINUTE_MS } from '@/lib/localTime';
 import { textOn } from '@/record/categoryStyle';
 import { hhmm } from '@/record/recordLogic';
 import { clamp } from '@/record/timerHome';
-import type { Running } from '@/record/timerLogic';
 import { MAX_SCALE, useSheet } from './sheetStyle';
 import { makeStyles } from '@/theme/theme';
 
@@ -16,25 +15,34 @@ import { makeStyles } from '@/theme/theme';
  *   6시간째 진행 중, 끝난 시각을 고칠까요?
  *   [계속]                     ← 이 세션에서는 다시 묻지 않음
  *   [끝 시각 고치기] → − 13:45 + → [이 시각에 정지]
+ * 24시간 자동 정지(2026-11-30) 뒤에도 같은 시트로 알린다. 끝은 자동 끝(maxAt)보다 늦출 수 없다.
+ *   일시정지가 길어 멈춘 경우는 고칠 것이 없어 [확인]만(editable false).
  */
 export default function ForgotSheet(p: {
-  running: Running;
-  hours: number;
+  title: string;
+  start: number;
+  tz: string;
+  maxAt?: number; // 없으면 지금
+  keepLabel: string;
+  saveLabel: string;
+  editable?: boolean;
   onKeep: () => void;
   onStopAt: (at: number) => Promise<void>;
 }) {
   const styles = useStyles();
   const sheet = useSheet();
-  const start = p.running.entry.start_at;
-  const tz = p.running.entry.tz;
+  const { start, tz } = p;
+  const top = () => p.maxAt ?? Date.now();
   const [editing, setEditing] = useState(false);
-  const [at, setAt] = useState(() => Date.now());
+  const [at, setAt] = useState(top);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  useEffect(() => setAt(Date.now()), [editing]);
+  // 고치기를 열 때 맨 끝(지금 또는 자동 끝)에서 시작한다.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setAt(top()), [editing]);
 
-  const move = (min: number) => setAt((t) => clamp(t + min * MINUTE_MS, start + MINUTE_MS, Date.now()));
+  const move = (min: number) => setAt((t) => clamp(t + min * MINUTE_MS, start + MINUTE_MS, top()));
   const stop = async () => {
     if (saving) return;
     setSaving(true);
@@ -54,7 +62,7 @@ export default function ForgotSheet(p: {
         <Pressable style={sheet.body} onPress={() => undefined}>
           <View style={sheet.handle} />
           <Text style={sheet.header} maxFontSizeMultiplier={MAX_SCALE}>
-            {p.hours}시간째 진행 중, 끝난 시각을 고칠까요?
+            {p.title}
           </Text>
           {failed && (
             <Text style={sheet.error} maxFontSizeMultiplier={MAX_SCALE}>
@@ -65,34 +73,36 @@ export default function ForgotSheet(p: {
             <>
               <TouchableOpacity style={sheet.secondary} onPress={p.onKeep}>
                 <Text style={sheet.text} maxFontSizeMultiplier={MAX_SCALE}>
-                  계속
+                  {p.keepLabel}
                 </Text>
               </TouchableOpacity>
-              <TouchableOpacity style={sheet.secondary} onPress={() => setEditing(true)}>
-                <Text style={sheet.text} maxFontSizeMultiplier={MAX_SCALE}>
-                  끝 시각 고치기
-                </Text>
-              </TouchableOpacity>
+              {p.editable !== false && (
+                <TouchableOpacity style={sheet.secondary} onPress={() => setEditing(true)}>
+                  <Text style={sheet.text} maxFontSizeMultiplier={MAX_SCALE}>
+                    끝 시각 고치기
+                  </Text>
+                </TouchableOpacity>
+              )}
             </>
           ) : (
             <>
               <Text style={sheet.sub} maxFontSizeMultiplier={MAX_SCALE}>
-                {hhmm(new Date(start), tz)}에 시작
+                {when(start, tz)}에 시작
               </Text>
               <View style={styles.row}>
                 {[-60, -15].map((m) => (
                   <Step key={m} min={m} onPress={() => move(m)} />
                 ))}
                 <Text style={styles.time} maxFontSizeMultiplier={MAX_SCALE} accessibilityLiveRegion='polite'>
-                  {hhmm(new Date(at), tz)}
+                  {when(at, tz)}
                 </Text>
                 {[15, 60].map((m) => (
                   <Step key={m} min={m} onPress={() => move(m)} />
                 ))}
               </View>
-              <TouchableOpacity style={sheet.primary} onPress={stop} accessibilityLabel={`${hhmm(new Date(at), tz)}에 정지`}>
+              <TouchableOpacity style={sheet.primary} onPress={stop} accessibilityLabel={`${when(at, tz)}, ${p.saveLabel}`}>
                 <Text style={sheet.primaryText} maxFontSizeMultiplier={MAX_SCALE}>
-                  이 시각에 정지
+                  {p.saveLabel}
                 </Text>
               </TouchableOpacity>
             </>
@@ -122,3 +132,11 @@ const useStyles = makeStyles((t) => StyleSheet.create({
   time: { color: t.text, fontSize: 24 },
   step: { minWidth: 56, minHeight: 48, borderRadius: 8, backgroundColor: t.cell, alignItems: 'center', justifyContent: 'center' },
 }));
+
+// 오늘이면 '13:45', 다른 날이면 '11/22 13:45'(24시간 넘은 세션은 시작과 끝 시각이 같을 수 있다).
+export function when(ms: number, tz: string): string {
+  const d = localParts(new Date(ms), tz).date;
+  const today = localParts(new Date(), tz).date;
+  const t = hhmm(new Date(ms), tz);
+  return d === today ? t : `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))} ${t}`;
+}

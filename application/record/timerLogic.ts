@@ -215,14 +215,84 @@ export async function extendTimer(db: Db, now: number, minutes = 30): Promise<bo
 }
 
 /*
+ * 잊은 세션 자동 정지(2026-11-30 결정). 24시간을 넘기면 앱을 열 때 끝낸다.
+ *   일시정지 24시간 넘음 → 일시정지한 시각에 끝(휴식은 기록에서 빠짐)
+ *   집중 24시간 넘음(정한 끝 없는 세션) → 집중이 24시간에 닿은 시각에 끝, 다음 홈에서 끝 시각을 고칠 수 있게 남긴다
+ */
+export const AUTO_STOP_MS = 24 * 60 * MINUTE_MS;
+export const AUTO_STOP_KEY = 'timer_auto_stopped';
+export type AutoStopped = { entryId: string; endAt: number; paused: boolean };
+
+// 집중(멈춘 구간 뺀 시간)이 target에 닿는 시각. 닫힌 멈춤만 건너뛴다.
+export function activeReachAt(entry: Pick<EntryRow, 'start_at'>, pauses: PauseRow[], target: number): number {
+  let t = entry.start_at;
+  let left = target;
+  const closed = pauses.filter((p) => p.end_at !== null).sort((a, b) => a.start_at - b.start_at);
+  for (const p of closed) {
+    const s = Math.max(p.start_at, t);
+    if (s - t >= left) break;
+    left -= s - t;
+    t = Math.max(t, p.end_at as number);
+  }
+  return t + left;
+}
+
+async function autoStop(db: Db, r: Running, now: number, at: number | undefined, paused: boolean): Promise<boolean> {
+  const expect = { entryId: r.entry.id, plannedEnd: r.entry.planned_end_at };
+  const stopped = await db.transaction(async (tx) => {
+    const s = await stopIn(tx, now, at, expect);
+    if (!s) return null;
+    // 끝 뒤에 남은 멈춤은 지운다(끝 = 집중 24시간 시각).
+    await tx.run('DELETE FROM pause WHERE entry_id = ? AND start_at >= ?', [s.entryId, s.endAt]);
+    await setSetting(tx, AUTO_STOP_KEY, { entryId: s.entryId, endAt: s.endAt, paused } satisfies AutoStopped);
+    return s;
+  });
+  return stopped !== null;
+}
+
+export async function readAutoStopped(db: Db): Promise<AutoStopped | null> {
+  return getSetting<AutoStopped>(db, AUTO_STOP_KEY);
+}
+
+export async function clearAutoStopped(db: Db): Promise<void> {
+  await setSetting(db, AUTO_STOP_KEY, null);
+}
+
+// 자동 정지한 세션의 끝을 앞당긴다(시작 뒤 ~ 자동 끝 사이만). 고친 뒤 알림 표시는 지운다.
+export async function moveAutoStopEnd(db: Db, s: AutoStopped, at: number, now: number): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const e = await tx.first<{ start_at: number; end_at: number | null }>('SELECT start_at, end_at FROM entry WHERE id = ? AND deleted = 0', [
+      s.entryId,
+    ]);
+    if (!e || e.end_at !== s.endAt) return false;
+    const end = Math.min(Math.max(at, e.start_at + MINUTE_MS), s.endAt);
+    await tx.run('UPDATE entry SET end_at = ?, updated_at = ? WHERE id = ?', [end, now, s.entryId]);
+    await tx.run('DELETE FROM pause WHERE entry_id = ? AND start_at >= ?', [s.entryId, end]);
+    await tx.run('UPDATE pause SET end_at = ? WHERE entry_id = ? AND end_at > ?', [end, s.entryId, end]);
+    await setSetting(tx, AUTO_STOP_KEY, null);
+    return true;
+  });
+}
+
+/*
  * 앱을 열 때·포그라운드로 올 때. 시간이 지난 세션을 정리한다.
+ * - 잊은 세션: 위 자동 정지.
  * - 뽀모도로: 마지막 바퀴가 끝났으면 그 시각에 끝낸다.
  * - 타이머: 정한 끝 시각이 지났으면 끝 시트를 띄우고(endSheet), 30분이 더 지나도록 답이 없으면 정한 끝 시각에 끝낸다.
- * 일시정지 중인 세션은 건드리지 않는다.
+ * 일시정지 중인 세션은 24시간 전에는 건드리지 않는다.
  */
 export async function settleTimer(db: Db, now: number): Promise<{ endSheet: string | null; ended: boolean }> {
   const r = await readRunning(db);
-  if (!r || openPause(r) || r.entry.planned_end_at === null) return { endSheet: null, ended: false };
+  if (!r) return { endSheet: null, ended: false };
+  const open = openPause(r);
+  if (open) {
+    if (now - open.start_at < AUTO_STOP_MS) return { endSheet: null, ended: false };
+    return { endSheet: null, ended: await autoStop(db, r, now, undefined, true) };
+  }
+  if (r.entry.planned_end_at === null) {
+    if (activeMs(r.entry, r.pauses, now) < AUTO_STOP_MS) return { endSheet: null, ended: false };
+    return { endSheet: null, ended: await autoStop(db, r, now, activeReachAt(r.entry, r.pauses, AUTO_STOP_MS), false) };
+  }
   const planned = r.entry.planned_end_at;
   if (now < planned) return { endSheet: null, ended: false };
   if (r.entry.how === 'pomodoro' || now >= planned + TIMER_ANSWER_MS) {
