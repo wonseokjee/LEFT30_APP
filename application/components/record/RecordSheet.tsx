@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Text } from '@/components/ui/Text';
-import { useRouter } from 'expo-router';
+import { useRouter, useSegments } from 'expo-router';
 
 import { ANSWER_ITEMS, type BlockRow, type Db } from '@/db/types';
 import { getBlock, tzAt } from '@/db/records';
@@ -41,6 +41,9 @@ export default function RecordSheet() {
   const sheetTimer = useAppStore((s) => s.sheetTimer);
   const sheetBatch = useAppStore((s) => s.sheetBatch);
   const sheetMorning = useAppStore((s) => s.sheetMorning);
+  // 로그인·온보딩 화면 위에는 그리지 않는다(앱에 들어가면 그때 보인다). 포그라운드 처리는 로그인 전에도 돈다.
+  const segments = useSegments();
+  if (segments[0] === '(login)' || segments[0] === '(onboarding)') return null;
   if (!sheetSlot && sheetTimer) return <TimerEndSheet entryId={sheetTimer} />;
   if (!sheetSlot && sheetBlock) return <BlockEndSheet blockId={sheetBlock} />;
   if (!sheetSlot && sheetBatch) return <BatchSheet run={sheetBatch} />;
