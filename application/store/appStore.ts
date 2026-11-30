@@ -1,9 +1,16 @@
 import { create } from 'zustand';
-import type { SlotRow } from '@/db/types';
 import type { MissedRun } from '@/record/batchLogic';
+import type { Answer } from '@/record/entries';
 import type { MorningOffer } from '@/record/morningPlan';
 
-export type LastSaved = { slot: SlotRow; previous: SlotRow | null };
+// 저장 직후 토스트. 한 칸 답이면 메모를 붙일 수 있고, 놓친 시간 묶음이면 묶음 전체를 되돌린다(H6).
+export type LastSaved = {
+  saved: Answer[];
+  previous: (Answer | null)[]; // saved와 같은 순서
+  label: string; // "공부", "8칸 식사"(조사 없이, H12)
+  memo: boolean;
+  text?: string; // 토스트 글자를 바꿀 때(지우기: "운동 기록 지움"). 없으면 "{label} 기록"
+};
 
 interface AppState {
   // 기록 시트가 보고 있는 칸(slot_start). null이면 닫힘.
@@ -26,6 +33,10 @@ interface AppState {
   sheetMorning: MorningOffer | null;
   openMorningSheet: (offer: MorningOffer) => void;
   closeMorningSheet: () => void;
+  // 목표 추가 시트를 열어 달라는 요청(아침 제안 [새로 짜기], 홈 "오늘 계획 없음", D4). 할 일 탭이 받아 연다.
+  goalAdd: boolean;
+  openGoalAdd: () => void;
+  closeGoalAdd: () => void;
   // 블록이 바뀔 때마다 올린다. Home·Todo가 다시 읽는다.
   blockVersion: number;
   bumpBlocks: () => void;
@@ -53,6 +64,9 @@ export const useAppStore = create<AppState>((set) => ({
   sheetMorning: null,
   openMorningSheet: (offer) => set({ sheetMorning: offer }),
   closeMorningSheet: () => set({ sheetMorning: null }),
+  goalAdd: false,
+  openGoalAdd: () => set({ goalAdd: true }),
+  closeGoalAdd: () => set({ goalAdd: false }),
   blockVersion: 0,
   bumpBlocks: () => set((s) => ({ blockVersion: s.blockVersion + 1 })),
   lastSaved: null,

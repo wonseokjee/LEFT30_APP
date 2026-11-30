@@ -1,7 +1,9 @@
 import { openNodeDb } from '@/test/nodeDb';
 import { migrate } from '@/db/migrate';
 import { MIGRATIONS } from '@/db/schema';
-import { enqueue, logEvent, saveBlock, saveSlot } from '@/db/records';
+import { enqueue, logEvent, saveBlock } from '@/db/records';
+import { saveSlot } from '@/test/legacySlot';
+import { newBlock } from '@/test/legacyBlock';
 import type { SlotRow } from '@/db/types';
 import { backoffMs, createSyncEngine, type Auth, type Transport } from './engine';
 
@@ -211,11 +213,11 @@ describe('동기화 큐', () => {
     expect(await queueIds()).toEqual([1]);
   });
 
-  it('블록은 /sync/blocks로, 칸·계획 다음·이벤트 앞 순서로 보낸다', async () => {
+  it('옛 모양 블록 큐는 /sync/blocks로, 칸·계획 다음·이벤트 앞 순서로 보낸다', async () => {
     const { db, server, engine, queueIds } = await setup();
-    await saveBlock(db, {
+    const old = {
       id: 'b1',
-      kind: 'focus',
+      kind: 'plan',
       category: 'work',
       title: null,
       start_at: '2026-10-21T01:00:00.000Z',
@@ -225,11 +227,32 @@ describe('동기화 큐', () => {
       ended_how: null,
       deleted: false,
       client_updated_at: '2026-10-21T01:00:00.000Z',
-    });
+    };
+    await db.transaction((tx) => enqueue(tx, 'block', old)); // v6 전에 쌓인 큐 항목
     await saveSlot(db, slot(0));
     expect(await engine.requestSync()).toEqual({ status: 'done', sent: 2 });
     expect(server.calls.map((c) => c.path)).toEqual(['/sync/slots', '/sync/blocks']);
     expect(await queueIds()).toEqual([]);
+  });
+
+  it('(v6) 새 모양 블록(item_id·밀리초)은 서버가 받게 될 W2까지 보내지 않고 큐에 남긴다', async () => {
+    const { db, server, engine, queueIds } = await setup();
+    await saveBlock(db, newBlock({
+      id: 'b2',
+      kind: 'plan',
+      category: 'work',
+      title: null,
+      start_at: '2026-10-21T01:00:00.000Z',
+      end_at: '2026-10-21T03:00:00.000Z',
+      tz: 'Asia/Seoul',
+      state: 'planned',
+      ended_how: null,
+      deleted: false,
+      client_updated_at: '2026-10-21T01:00:00.000Z',
+    }));
+    await engine.requestSync();
+    expect(server.calls.map((c) => c.path)).not.toContain('/sync/blocks');
+    expect((await queueIds()).length).toBe(1);
   });
 
   it('같은 이벤트 id는 한 번만 큐에 들어간다', async () => {

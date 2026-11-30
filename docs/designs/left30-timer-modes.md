@@ -2719,6 +2719,7 @@ History: none
 - 고정 알림 크로노미터는 안드로이드 형식("42:10", "1:02:10")이고 홈 큰 숫자는 S11로 "00:42:10"이다. 1시간부터는 같고 1시간 미만만 시 자리 "00"이 없다(Claude 6, 크로노미터 형식은 바꿀 수 없음). 실기기 확인 목록에 둔다.
 - 홈 평소 바닥의 목표 막대(4.3c, `planVsActual.ts`)는 알림 답까지 모든 기록을 센다. 정지 5초 줄의 "오늘 공부 2시간 35분"이 사라진 뒤 같은 자리 막대가 "공부 3시간 05분"처럼 다른 숫자를 보일 수 있다. 이름("타이머 공부" 등)이나 막대 계산을 디자인 리뷰에서 본다.
 - 할 일 목표 줄(T9)은 모든 공부 기록을 세고, 홈 "오늘 공부"는 타이머만 센다(S4). 같은 날 두 숫자가 다를 수 있다. T9 전에 목표 줄도 타이머만 셀지 다시 본다.
+  - **정함(2026-11-26, 사용자 "타이머만 셈")**: 목표 줄의 공부(와 공부 아래 항목) 실제 시간은 타이머로 잰 공부만 센다(S4와 같은 규칙, 홈 바닥 "타이머 공부"와 같은 숫자). 알림 답 '공부'는 목표 줄에 들어가지 않는다. eng 3 R12(자정 자르기)·R20(가까운 줄 하나)은 그대로.
 
 ### S6: 고정 알림의 일시정지·숫자
 Finding: spec review 일관성 1·범위 1, NOTIF 결정, `application/record/ongoing.ts` '일시정지: 크로노미터 없이 "일시정지 중 · 12:34"', reviewer: Claude(spec review)
@@ -2832,18 +2833,712 @@ Actual answer: A) 뺌, S7과 같게 (recommended) (CEO 4 D15, 2026-11-25)
 Accepted scope: 휴식 = 공부와 공부 사이에 쉰 시간(세 방식 같음). 휴식 합에서는 세션의 마지막 집중이 끝난 시각 뒤의 뽀모도로 휴식을 뺀다. 시간표 그림(BREAK 옅은 색)은 그대로. 테스트: 4바퀴 완주, 휴식 중 정지.
 History: none
 
+## Eng Review 6: CEO 4 계산·화면 구현 구조 (/plan-eng-review, 2026-11-26)
+
+대상: 이 문서 "CEO 리뷰 4"(S1~S11, 계산 규칙)와 `left30-visual.md` 4.3f(J1~J14). 코드 대조: `record/timerLogic.ts`, `record/timeline.ts`, `record/timerHome.ts`, `record/ongoing.ts`, `record/planVsActual.ts`, `components/timer/TimerHome.tsx`.
+
+### Scope Challenge
+- 이미 있는 것: `activeMs`(timerLogic.ts:223, 멈춤 뺀 활동), `pomodoroPhase().focusMs`(:241, 활동 시간 기준 집중), `sessionPieces`(timeline.ts:76, 뽀모도로 휴식을 벽시계 구간으로 바꿈, `activeToWall` :66), `activeMinutesIn`(:163, 하루 자르기), `loadTimelineEntries`(:191). 새 표·새 라이브러리 없이 된다.
+- 고칠 파일(추정): timerLogic.ts 또는 timeline.ts(계산), timerHome.ts(`timerView`·`clockText` 나눔·정지 줄), ongoing.ts(고정 알림), planVsActual.ts(S3), TimerHome.tsx(바닥 줄·버튼 J13·J14·큰 숫자 J7), 테스트 4개(timerHome·timeline·ongoing·planVsActual). 8개 이상 → 구조 질문.
+- 사실 정정(질문 없음): `TimelineEntry`에 `planned_end_at`이 없다(timeline.ts:28-38) → 조회에 싣는다(계획에 이미 있음). 바뀌는 행동 없음.
+
+### R30: 집중·휴식 계산의 모양
+Finding: 1, INFORMATIONAL, confidence 8/10, `record/timeline.ts:163` `activeMinutesIn`은 하루로 자르지만 뽀모도로 휴식을 넣고, `record/timerLogic.ts:241` `pomodoroPhase().focusMs`는 집중을 빼지만 활동 시간(벽시계 아님)이라 자정으로 자를 수 없음. reviewer: Claude(eng 6)
+Plan baseline: CEO 4 S1 아키텍처·계산 규칙: 숫자 함수 `focusMs` 하나 + `todayStudy(db, day, now)`, 오늘 몫만(R12), S7·S10·끝 뒤 시간 제외, 겹침 없음.
+Runtime evidence: 23:40 시작 25/5 뽀모도로를 00:10에 보면, 숫자 함수는 "집중 25분"만 알고 그중 몇 분이 어제인지 모른다. 벽시계 구간은 `sessionPieces`가 이미 휴식에 대해 만든다.
+Comparison grid:
+| 선택 | 현재(계획) | A 구간 함수 하나 | B 숫자 함수 + 날짜 자르기 따로 |
+|---|---|---|---|
+| 계산 모양 | `focusMs` 숫자 + `todayStudy` | `studySpans(e, now) → {focus: 구간[], rest: 구간[]}` 하나, 합·자르기는 구간을 더함 | `focusMs`·`restMs` 숫자 + 하루 자르기용 별도 경로 |
+| 쓰는 곳 | 큰 숫자·바닥·정지 줄·홈 막대·알림 | 같음 + 시간표 옅은 구간도 같은 구간 | 같음 |
+| 자정(R12·S9) | 미정 | 구간을 하루로 자름 | 뽀모도로만 따로 계산 |
+| S7·S10·끝 뒤 | 규칙만 | 구간 만들 때 한 번 | 함수마다 |
+| 파일 | 위 목록 | 같음(새 파일 없음, timeline.ts) | 같음 |
+Question D2:
+D2 — 집중·휴식을 '숫자'로 셀지 '시간 구간'으로 셀지 (CEO 4 계산 구조)
+Header: 계산 모양
+Options:
+A) 구간 함수 하나 (recommended)
+B) 숫자 함수 + 자르기 따로
+
+State: approved
+Actual answer: A) 구간 함수 하나 (recommended) (eng 6 D2, 2026-11-26)
+Accepted scope: `record/timeline.ts`에 `studySpans(e, now) → { focus: Span[], rest: Span[] }` 하나. 끝 = min(end_at ?? now, planned_end_at), 집중 = 활동 구간 − 뽀모도로 휴식 구간(`activeToWall`로 벽시계), 휴식 = 일시정지 ∪ 뽀모도로 휴식(겹침 없음), 마지막 집중 뒤 휴식은 rest에서 뺌(S10, 끝난 세션만), 일시정지 중 정지한 멈춤은 stopTimer가 이미 지움(S7). 하루 합계는 구간을 [0시, 다음 0시)로 잘라 더함(R12·S9). 큰 숫자·바닥·정지 줄·홈 막대(`activeMinutesIn` 대신, S3)·고정 알림·시간표 옅은 구간(`sessionPieces`)이 모두 이것을 씀. 정지 줄은 `activeMs` 대신 focus 합. 구조 기록: 고칠 파일은 위 Scope Challenge 목록 그대로, 새 파일 없음. 테스트: 아래 Section 3.
+History: none
+
+### R31: 끝난 뒤 늦게 누른 [30분 더]
+Finding: 2, INFORMATIONAL, confidence 9/10, `record/timerLogic.ts:188` `const base = Math.max(r.entry.planned_end_at, now);` 정한 끝 ~ 누른 때가 활동으로 들어감. pause 표는 `entry_id, start_at, end_at`뿐(timerLogic.ts:116)이라 "휴식에서 뺄 멈춤"을 구분할 칸이 없음. reviewer: Claude(eng 6)
+Plan baseline: CEO 4 계산 규칙(외부 검토 반영, 사용자 질문 없이 적음): 그 구간은 닫힌 pause로 넣고 휴식 합에서도 뺀다. 큰 숫자가 뛰지 않는다.
+Runtime evidence: 60분 타이머가 끝나고 끝 시트를 10분 둔 뒤 [30분 더] → 지금은 큰 숫자가 01:00:00에서 01:10:00으로 뛴다.
+Comparison grid:
+| 선택 | 현재(계획) | A 닫힌 멈춤, 휴식으로 셈 | B pause에 종류 칸 추가 |
+|---|---|---|---|
+| 그 10분 | 집중에서 빼고 휴식에서도 뺌 | 집중에서 뺌, 휴식에 들어감 | 집중·휴식 모두 뺌 |
+| 큰 숫자 | 뛰지 않음 | 뛰지 않음 | 뛰지 않음 |
+| 저장 | 미정 | `extendTimer`가 pause [정한 끝, 지금] 한 줄 | v6 이전(pause.kind) + 동기화 모양 |
+| R30 구간 함수 | approved | 그대로 | kind로 거르는 줄 하나 |
+Question D3:
+D3 — 타이머가 끝난 뒤 늦게 [30분 더]를 누르면, 그 사이 시간을 휴식으로 셀지
+Header: 늦은 연장
+Options:
+A) 휴식으로 셈 (recommended)
+B) 종류 칸 추가
+
+State: approved
+Actual answer: A) 휴식으로 셈 (recommended) (eng 6 D3, 2026-11-26)
+Accepted scope: `extendTimer`는 정한 끝이 지났으면(now > planned_end_at) 같은 트랜잭션에서 닫힌 pause [planned_end_at, now]를 넣고 planned_end_at = now + 30분. 그 구간은 집중에서 빠지고 휴식에 들어간다(R30 구간 함수 그대로, 휴식 = 공부와 공부 사이). CEO 4 계산 규칙의 "휴식 합에서도 뺌"을 이것으로 고친다. 끝 시트를 기다리는 동안(누르기 전) 큰 숫자·오늘 합계는 정한 끝에서 멈춘다(R30 끝 = min). 시간표는 그 구간을 멈춤으로 그린다(5분 넘으면 틈). 테스트: 늦은 연장 뒤 큰 숫자가 정한 끝 값에서 이어짐, 휴식에 그 구간이 들어감, 끝 전 연장은 pause를 넣지 않음.
+History: none
+
+### Section 1. 아키텍처
+- 두 모양(design-twice): A 구간 함수 하나(R30에서 고름), B 숫자 함수 + 자르기 따로. A가 자정·S7·S10·끝 뒤를 함수 하나 뒤에 숨긴다. 새 모듈은 없고 `timeline.ts`의 공개 함수가 `studySpans` 하나 늘고 `activeMinutesIn`은 그 위의 얇은 합으로 바뀐다.
+- 빨간 깃발:
+  - [INFORMATIONAL] (confidence: 9/10) `components/timer/TimerHome.tsx:136` `const phaseKey = view && running?.entry.how === 'pomodoro' ? view.label : null;` 라벨에 "18분 남음"이 붙으면 1분마다 알림을 다시 건다(두 가지 뜻을 한 글자에 실음). → `timerView`가 `phase`·`round`를 돌려주고 키는 `${phase}:${round}`. CEO 4 S7 성능에 이미 승인됨.
+  - [INFORMATIONAL] (confidence: 8/10) `record/timerHome.ts:88` `ended: seconds === 0` 남은 초로 끝을 판단 → R30의 끝 = min(지금, 정한 끝)과 같은 기준(`now >= planned_end_at`)으로. 승인됨(S7).
+  - 같은 계산 두 곳: `TimerHome.tsx:163-164` 정지 줄이 `activeMs`로 다시 계산 → `studySpans` 합으로(R30).
+- 데이터 흐름:
+```
+ entry + pause + pomodoro (SQLite)
+        │ loadTimelineEntries(오늘)  ── 앱 열 때·정지·정지 취소·자동 종료·현지 자정·blockVersion
+        ▼
+ studySpans(e, now) ─┬─ 오늘로 자름 ─ 합(지금 세션 뺀 것은 캐시) ─┬─ 바닥 "타이머 공부 · 휴식"(J2)
+                     │                                           ├─ 정지 줄 2줄(J6, 지금 세션 포함)
+                     │                                           └─ 홈 막대 actual(S3, 공부 외 항목도)
+                     └─ 지금 세션만(1초마다, 메모리) ─ 큰 숫자 이번 집중/이번 휴식(S1·S2)
+                                                     └─ 고정 알림 chronoBase(S6, 단계 전환 때만)
+```
+- 실패 하나: 오늘 합계 읽기 실패 → 바닥 줄만 "불러오지 못했어요 · 다시 시도"(D30, J2), 큰 숫자·버튼은 지금 세션 메모리 값으로 계속. 계획에 있음.
+- 자정 갱신: 1초 tick이 현지 날짜가 바뀐 것을 보면 `load()`를 다시 부른다(지금은 30분 경계만, `TimerHome.tsx:114`). 승인된 S7 성능의 구현.
+- 보안·배포: 새 입력·네트워크·스키마 없음. 앱만.
+
+### Section 2. 코드 품질
+- [INFORMATIONAL] (confidence: 9/10) `record/timerHome.ts:41` `clockText`가 타이머와 30분 알림 숫자를 함께 씀 → 타이머용 `hmsText`(늘 시:분:초)와 알림용 `clockText`(분:초)로 나눔(S11). `ongoing.ts:59` `일시정지 중 · ${clockText(shownSec)}`는 S8 "42분에서 멈춤"으로 바뀌어 clockText를 쓰지 않음.
+- [INFORMATIONAL] (confidence: 9/10) `record/timerHome.ts:115` `stopLine`은 "집중 42분 기록함" → J6 1줄 "TOEIC 00:42:10 기록"(hmsText). 2줄은 바닥 줄 함수 하나를 함께 씀.
+- [INFORMATIONAL] (confidence: 8/10) `components/timer/TimerHome.tsx:43` `const NUMBER_SCALE = 1.3;` → J7: 큰 숫자는 `allowFontScaling={false}`, 크기는 화면 폭 비례만.
+- 오류 처리: 새 읽기 하나(오늘 합계)에 catch → J2 실패 줄. 쓰기 경로는 R31의 pause 한 줄뿐(같은 트랜잭션).
+- Prior learning applied: timer-digit-count-vs-room (confidence 9/10, from 2026-11-26). 8칸 폭은 J12(책상 370·캣타워 없음)로 이미 풀림.
+
+### Section 3. 테스트
+기존 틀: jest + `node:sqlite`(`test/nodeDb.ts`). 모두 단위 테스트(순수 함수 + 실제 SQLite). E2E 없음.
+```
+CODE PATHS                                         USER FLOWS
+[+] timeline.ts studySpans (새)                     [+] 공부 중 홈
+  ├── [GAP] 스톱워치: focus = 활동, rest = 멈춤          ├── [GAP] 큰 숫자 = 이번 집중 00:42:10 (세 방식)
+  ├── [GAP] 뽀모도로: 휴식 구간이 rest, focus에서 빠짐   ├── [GAP] 일시정지 → 큰 숫자 = 이번 휴식, 라벨
+  ├── [GAP] 뽀모도로 휴식 중 멈춤: 겹쳐 세지 않음        └── [GAP] 뽀모도로 휴식 중 큰 숫자·라벨
+  ├── [GAP] 끝 = min(지금, 정한 끝)                    [+] 정지
+  ├── [GAP] S10 4바퀴 완주·휴식 중 정지: 마지막 휴식 뺌   ├── [GAP] 정지 줄 3줄 문구(J6), 1분 미만
+  └── [GAP] 하루로 자름(자정, S9 "0시부터")              ├── [GAP] 일시정지 중 정지 → 휴식에서 빠짐(S7)
+[+] timerLogic.ts extendTimer                         └── [GAP] 정지 취소 → 멈춤 되살아나 휴식에 다시
+  ├── [★★ TESTED] 끝 전 연장 timerLogic.test.ts       [+] 고정 알림
+  └── [GAP] 끝 뒤 연장: pause 한 줄(R31)                 ├── [GAP] 진행 중 chronoBase = now − 집중(위로)
+[+] timerHome.ts timerView                             ├── [GAP] 멈춤·뽀모도로 휴식: 휴식 위로, 끝 시각 줄(S8·J10)
+  └── [★★ TESTED → 고침] :59~62, 75~76 숫자·라벨        └── [GAP] 단계 키 = phase:round(1분마다 다시 걸지 않음)
+[+] planVsActual buildPva                             [+] 바닥 줄
+  └── [★★ TESTED → 고침] 뽀모도로 휴식 뺌(S3)            ├── [GAP] 알림 답 '공부'는 타이머 공부에 안 들어감(S4)
+                                                       └── [GAP] 늦은 [30분 더] 뒤 숫자가 뛰지 않음(R31)
+COVERAGE: 2/22 (기존 테스트는 고쳐야 함) | GAPS: 20, 모두 단위
+```
+더할 테스트(값 카드는 Test Plan 파일):
+- `record/timeline.test.ts`: `studySpans` 표 기반 한 묶음(스톱워치·뽀모도로·휴식 중 멈춤·끝 상한·S10 두 경우·자정 자르기), `activeMinutesIn` 기존 :137 기대값을 S3로 고침.
+- `record/timerLogic.test.ts`: 늦은 연장 pause, 끝 전 연장은 pause 없음, 일시정지 중 정지 → 취소 왕복.
+- `record/timerHome.test.ts`: 세 방식 큰 숫자·라벨·화면 읽기 표(S1·S2·뽀모도로 휴식), `hmsText`, 정지 줄 J6, 바닥 줄 "(0시부터)", 단계 키.
+- `record/ongoing.test.ts`: chronoBase·제목·끝 시각 줄(24시간제)·멈춤 줄·[다시 집중할게요].
+- `record/planVsActual.test.ts`: 오늘 공부(타이머·공부 root만) 합, 알림 답 공부 제외, 뽀모도로 휴식 뺀 막대.
+- 없어질 테스트: 없음(기대값만 고침).
+
+### Section 4. 성능
+- 오늘 합계: `loadTimelineEntries`(오늘) 한 번에 entry 수십 줄 + pause·pomodoro IN 조회 두 번. 하루 기록은 많아야 수십 줄이라 규모는 작다. `loadPva`와 같은 결과를 함께 쓰면 조회 한 번(같은 트리거에서). 1초마다는 지금 세션만 메모리 계산(DB 안 읽음). No issues found beyond 이 공유.
+
+### Outside Voice (eng 6, Codex gpt-6.2-astra, 2026-11-26, completed, 6 findings)
+승인된 동작(S2·S6·S10·S4·R30)을 바르게 만들기 위한 정정은 질문 없이 적는다. 새 선택은 R32.
+- 정정 1 (Codex 2, High, confidence 9/10) `record/timerLogic.ts:128-131` 재개할 때만 `planned_end_at`을 민다. 10:00~11:00 타이머를 10:50에 멈추고 11:10에 보면 R30의 끝 = min(지금, 정한 끝)이 휴식을 10분에서 멈추고 `ended`가 참이 된다. → 끝 상한은 **활동 끝**에만: 실제 정한 끝 = `planned_end_at + (열린 멈춤이면 now − 멈춘 시각)`. 멈춘 동안 이번 휴식은 지금까지 자라고 `ended`는 거짓(S2 그대로). 정한 끝이 지난 뒤(끝 시트 대기) 들어온 [일시정지]는 `pauseTimer`가 거절한다. 테스트: 마감 걸친 멈춤의 휴식·ended, 끝 뒤 일시정지 거절.
+- 정정 2 (Codex 3, High, 9/10) `record/ongoing.ts:86` 끝 전환은 `planned_end_at > now`일 때만 예약된다. 끝 시트 대기 중 알림을 다시 만들면 S6의 위로 세는 크로노미터가 계속 흘러 홈(01:00:00)과 알림(01:01:00)이 갈린다. → 지금 내용을 만들 때 정한 끝이 지났으면 바로 `ended: true`, `chronoBase: null`. 테스트: 마감 정각, 마감 뒤 다시 만들기.
+- 정정 3 (Codex 4, Medium, 8/10) `record/timeline.ts:76-104` 시간표는 마지막 뽀모도로 휴식(S10로 합에서 빠짐)도 옅게 그리고, 5분 넘는 멈춤은 틈으로 그린다. `{focus, rest}`만으로는 구분이 안 된다. → R30 모양을 `studySpans(e, now) → { focus, pauses, breaks }`(종류별 벽시계 구간)로, 합계용 휴식은 `restSpans()`가 pauses ∪ breaks에서 마지막 집중 뒤를 뺀다. 시간표는 종류별 구간을 그대로 쓴다. 테스트: 4바퀴 완주 → 휴식 합 0, 옅은 구간 5분.
+- 정정 4 (Codex 5, Medium, 8/10) `record/timerLogic.ts:44-56` `readRunning`은 항목 root를 모른다. 오늘 합계에 지금 세션을 메모리로 더할 때 S4 거르기(타이머 + 공부 root)를 못 한다. → 오늘 조회(`loadTimelineEntries`)에 지금 세션 줄도 들어 있으므로, 캐시에 "지금 세션이 오늘 공부에 들어가는지"를 함께 둔다. 진행분·끝난 분에 같은 거르기.
+- 확인 (Codex 6, Low) 정지 줄 3줄 "30분 알림 다시 켬"은 지금도 `after_timer_pings = 'on'`일 때만 보인다(`TimerHome.tsx:256` `note.pingsBack &&`). J6은 켜짐일 때의 모양이고, 꺼짐이면 3줄이 없다. 바뀌는 것 없음.
+
+### Outside Voice (eng 6, Claude 에이전트 Plan, native, 2026-11-26, completed, 6 findings)
+- Claude 1 (High) = Codex 2(정정 1)와 같음. 덧붙임: `ended = !paused && now >= planned_end_at`. 지금 코드는 `at = open.start_at`(`timerHome.ts:79`)으로 이 경우를 피하고 있어 계획대로면 퇴행이었다.
+- 정정 5 (Claude 2, High, 9/10) `modules/ongoing-timer/android/.../OngoingNotification.kt:98` `if (c.paused) "재개" else "일시정지"` 버튼 글자가 Kotlin에 박혀 있다. J11([다시 집중할게요])은 JS만으로 안 된다. → `OngoingContent`에 `actionLabel`을 실어 Kotlin이 그 값을 쓴다. 0I 5번에 "개발 빌드 다시 만들기(네이티브 변경, OTA 아님)"를 넣는다. S9 배포: 서버 변경 없음은 그대로, 앱은 새 빌드.
+- 정정 6 (Claude 3, Medium, 8/10) `components/timer/TimerHome.tsx:157-166` 정지 줄 글자는 `setNote`로 한 번 굳고, 캐시 다시 읽기(`load()`)는 뒤에 비동기로 돈다. "옛 캐시 + 방금 세션"이면 다시 그릴 때 두 번, "새 캐시만"이면 빠진다. → 캐시는 entry id별 합으로 두고, 정지 줄 = 캐시(그 id 제외) + `studySpans(방금 세션)` 한 식. 정지 취소 뒤 다시 정지도 같은 식. 테스트: 정지 → 캐시 갱신 뒤 숫자 같음.
+- 정정 7 (Claude 5, Medium, 9/10) `planned_end_at`이 NULL인 기록(스톱워치·알림 답, `entries.ts:66`)에 `Math.min(x, null)`은 0. → 상한 = `planned_end_at ?? Infinity`. 테스트 표에 NULL 줄.
+- 정정 8 (Claude 6, Low) 고정 알림 멈춤 중 기준: 집중 중 멈춤은 `chronoBase = open.start_at`, 뽀모도로 휴식 중 멈춤은 휴식 단계 벽시계 시작. 홈 큰 숫자와 같은 함수(`studySpans`)에서 낸다. `ongoing.test.ts`에 두 경우.
+- 받아들임 (Claude 4, Low) R31 멈춤이 5분을 넘으면 `timerCover`(`entries.ts:73-92`)가 그 구간을 덮지 않은 곳으로 봐서 알림 답이 들어갈 수 있다. 5분 넘는 보통 일시정지와 같은 동작(PAUSE 설계)이고, 바닥 "타이머 공부"는 타이머만 세므로(S4) 공부가 두 번 세지지 않는다. 바꾸지 않는다.
+
+### R32: 자동 종료와 [30분 더]가 겹칠 때
+Finding: Codex 1, High, confidence 7/10, `record/timerLogic.ts:204-211` `settleTimer`가 트랜잭션 밖에서 `const r = await readRunning(db);` 읽은 뒤 `await stopTimer(db, now, planned);`. 그사이 [30분 더]가 커밋되면 연장한 세션이 옛 끝(planned)으로 닫힌다. 원래 있던 문제, R31이 extendTimer에 쓰기를 하나 더함. reviewer: Codex(outside voice)
+Plan baseline: 없음(계획에 없음). R31 approved.
+Runtime evidence: 정적 읽기. 끝 시트를 30분 가까이 두고 [30분 더]를 누르는 순간 앱이 포그라운드 정리를 돌면 생긴다. 실제 재현은 안 함(unknown).
+Comparison grid:
+| 선택 | 현재 | A 같은 트랜잭션에서 확인 | B TODO로 미룸 |
+|---|---|---|---|
+| settleTimer | 밖에서 읽고 stopTimer | `stopTimer`에 기대값 {entryId, plannedEnd}를 넘겨 트랜잭션 안에서 다르면 아무것도 안 함 | 그대로 |
+| R31 extendTimer | approved | 그대로 | 그대로 |
+| 테스트 | 없음 | 연장 뒤 옛 끝으로 정리 시도 → 닫히지 않음 | 없음 |
+Question D4:
+D4 — 자동 종료와 [30분 더]가 거의 동시에 일어날 때 연장이 사라지는 문제를 이번에 고칠지
+Header: 종료 겹침
+Options:
+A) 이번에 고침 (recommended)
+B) TODO로 미룸
+
+State: approved
+Actual answer: A) 이번에 고침 (recommended) (eng 6 D4, 2026-11-26)
+Accepted scope: `stopTimer`가 선택 인자 `expect: { entryId, plannedEnd }`를 받아 트랜잭션 안에서 읽은 세션의 id·`planned_end_at`이 다르면 아무것도 하지 않고 null. `settleTimer`는 읽은 값으로 expect를 넘긴다. 끝 시트 [여기서 끝]도 같은 expect. 테스트: 연장 커밋 뒤 옛 끝으로 정리 시도 → 세션이 이어짐, 다른 세션이 시작된 뒤 정리 시도 → 새 세션 그대로.
+History: none
+
+### Reality rows (eng 6)
+| 전제 | 주장 | 근거 | 판정 |
+|---|---|---|---|
+| 1 | 뽀모도로 집중은 활동 시간 기준이라 시각을 모른다 | `timerLogic.ts:241-253` | 참 |
+| 2 | 시간표는 뽀모도로 휴식을 벽시계 구간으로 바꾼다 | `timeline.ts:83-92` | 참 |
+| 3 | 늦은 [30분 더]가 그 사이를 활동으로 셈 | `timerLogic.ts:188` | 참 |
+| 4 | pause 표에 종류 칸 없음 | `timerLogic.ts:116` INSERT 칸 | 참 |
+| 5 | 재개할 때만 정한 끝을 민다 | `timerLogic.ts:128-131` | 참 |
+| 6 | 알림 버튼 글자는 Kotlin | `OngoingNotification.kt:98` | 참 |
+| 7 | 정지 줄 3줄은 켜짐일 때만 | `TimerHome.tsx:256` | 참 |
+| 8 | 단계 감지가 라벨 글자 | `TimerHome.tsx:136` | 참 |
+unverified=0
+- REALITY: premise-table pass 8개 모두 근거 있음 `application/record/timerLogic.ts:241`
+- REALITY: already-done pass 2026-11-24 이후 `application/record` 커밋 없음(로컬·origin/main 모두) `application/record/timerHome.ts:41`
+- REALITY: surface-check pass 새 CLI·경로 없음. 쓰는 함수는 모두 있는 것(`activeToWall` `timeline.ts:66`) `application/record/timeline.ts:66`
+- REALITY: binding-decisions pass eng 5(공부 id = focus 유지), 디자인 4(타이머는 늘 공부)와 어긋나지 않음 `application/record/timeline.ts:32`
+- REALITY: numbers pass CC 시간은 [estimated], 화면 폭 350dp는 J1의 [measured: roomLayout.ts] `application/components/home/roomLayout.ts:1`
+- REALITY: deferred-asks pass 연결된 이슈 없음. CEO 4 S1~S11·E1과 J1~J14가 모두 아래 작업에 들어감 `docs/designs/left30-timer-modes.md:2643`
+- REALITY: pr-count pass ship-policy 없음 → PR 하나(refactor/architecture → main, TODO 3절) `TODO.md:41`
+
+### Failure modes (eng 6)
+| 경로 | 실패 | 테스트 | 처리 | 사용자가 보는 것 |
+|---|---|---|---|---|
+| 오늘 합계 읽기 | DB 오류 | 있음(계획) | catch → J2 실패 줄 | "불러오지 못했어요 · 다시 시도", 큰 숫자는 계속 |
+| 마감 걸친 멈춤 | 휴식이 멈춤 | 있음(정정 1) | 상한을 활동 끝에만 | 휴식이 계속 자람 |
+| 끝 대기 중 알림 다시 만들기 | 숫자가 흐름 | 있음(정정 2) | ended 바로 | "끝" |
+| 정지 직후 캐시 갱신 | 두 번 셈 | 있음(정정 6) | id별 캐시 | 같은 숫자 |
+| 자동 종료 ↔ 연장 | 연장 사라짐 | 있음(R32) | expect 확인 | 연장 유지 |
+| 네이티브 버튼 글자 | JS만 고침 | 실기기 | 새 개발 빌드 | [다시 집중할게요] |
+치명적 빈틈(테스트 없음 + 처리 없음 + 조용히 틀림): 0.
+
+### NOT in scope (eng 6)
+- pause 종류 칸(R31 B, 안 함).
+- 단조 시계·기기 시계 변경(CEO 4 남는 위험 그대로).
+- 홈 목표 막대를 타이머만 세게 바꾸기(J9로 이름만 나눔, T9 전에 다시 봄).
+
+### What already exists (eng 6)
+`activeMs`, `pomodoroPhase`, `activeToWall`, `sessionPieces`, `activeMinutesIn`, `loadTimelineEntries`, `stopTimer`·`cancelStop`의 droppedPause(S7), 정지 줄의 `pingsBack`, 고정 알림 단계 예약(`ongoingWithSteps`). 모두 고쳐 쓰고 새로 만들지 않는다.
+
+### Worktree parallelization (eng 6)
+한 갈래. 계산(`timeline.ts`) → 화면(`timerHome.ts`·`TimerHome.tsx`)·알림(`ongoing.ts`·Kotlin)이 모두 `studySpans`에 기대고, T15·T20과 같은 `record/` 파일을 고친다. 순서대로 한 워크트리에서.
+
+### Implementation Tasks (eng 6, "CEO 4 화면·계산" 한 칸을 대신함)
+1. `timeline.ts` `studySpans`·`restSpans`·하루 자르기(R30, 정정 1·3·7), `TimelineEntry`에 `planned_end_at`, `activeMinutesIn`·`sessionPieces`를 그 위로. 테스트 표 (CC ~20분)
+2. `timerLogic.ts`: 늦은 연장 pause(R31), 끝 뒤 일시정지 거절(정정 1), stopTimer expect(R32). 테스트 (CC ~10분)
+3. `timerHome.ts`: `hmsText`/`clockText` 나눔, `timerView`(이번 집중·이번 휴식, phase·round, ended), 정지 줄 J6, 바닥 줄 J2·S9, 화면 읽기. 테스트 (CC ~15분)
+4. `TimerHome.tsx`: 오늘 합계 id별 캐시(정정 4·6), 자정 다시 읽기, 버튼 J13·J14, 큰 숫자 J7, 단계 키, 실패 줄 (CC ~20분)
+5. `planVsActual.ts` S3(뽀모도로 휴식 뺌), 같은 조회 공유 (CC ~5분)
+6. `ongoing.ts` + `OngoingNotification.kt`: 위로 세는 크로노미터·끝 시각 줄(J10)·ended(정정 2)·멈춤 기준(정정 8)·`actionLabel`(정정 5). 개발 빌드 다시 만들고 실기기 확인 (CC ~15분 + 빌드)
+- 순서: T15·T20 뒤(같은 파일), T21 앞. 0I 순서를 이것으로 읽는다.
+
+### Completion summary (eng 6)
+- Step 0 Scope Challenge: scope accepted as-is (구조 D2 = A)
+- Architecture: 4 findings(R30 구조, 단계 키, ended 기준, 정지 줄 중복 계산)
+- Code Quality: 4 findings(clockText 나눔, 정지 줄 문구, 큰 숫자 글자 배율, 실패 줄)
+- Test Review: diagram 그림, 빈틈 20(모두 단위)
+- Performance: 1(같은 조회 공유)
+- NOT in scope / What already exists / Failure modes(치명 0): 적음
+- Outside voice: Codex 6 + Claude 6, 정정 8, 새 선택 1(R32)
+- 결정 4개(D1 대상, D2 R30, D3 R31, D4 R32), 미해결 0
+- Reality: unverified=0
+
+## CEO 리뷰 5: 날짜별 기록 보기 (/plan-ceo-review, 2026-11-26)
+
+요청(사용자): "timetable에서 어제 오늘 것만 보여주는게 아니라 일자별로 쭉 보여주는 게 있었으면 좋겠어. 어제 오늘거는 좀 자세하게 보여주고 이전 데이터들은 간단하게 숫자만 가지고 있으면 db 부담도 덜할 것같은데. '올클'이라는 어플 참조해서 봐봐"
+
+### 시스템 감사
+- 지금 시간표: `components/timetable/Timetable.tsx`(357줄)가 어제·오늘 두 열만 그린다(`loadTimelineEntries(yDay[0], tDay[1])`, `Timetable.tsx:84`). 그 전 날짜를 볼 길이 없다.
+- 기록: entry 한 표(v3), `entry_start` 인덱스(`db/schema.ts:134`). 날짜 범위 읽기는 인덱스로 바로 찾는다.
+- 하루 요약 계산은 이미 있다: `studySpans`·`msIn`(timeline.ts, eng 6), `todayStudy`(timerHome.ts), `goalActuals`(goals.ts).
+- W2: 서버 entry 동기화(폰 entry를 한 번 올림, R17). 폰에서 자세한 기록을 지우면 올릴 것이 없어진다.
+
+### 시장 확인 ('올클', 모트모트)
+- 앱을 직접 열어 보지 못했다(설치 불가). 앱스토어 소개·버전 기록·리뷰로 확인한 것만 적는다(2026-11-26 두 번째 확인으로 정정):
+  - 일간: "타이머로 공부 시간을 측정하면, 텐미닛 플래너에 자동으로 기록돼요". 날짜는 "오른쪽 왼쪽 어제 오늘로 슬라이드로 넘기는" 방식(리뷰).
+  - "매니저 칸에 일간 주간 월간이 있는데"(리뷰). 월간에서 날짜를 눌러 일간으로 가는 것은 건의사항으로만 나온다(없는 기능으로 보임). 그래프 여부·달력 칸 모양은 공개 페이지에 없다.
+  - 버전 2.5.35 "4시간 넘게 이어서 잰 기록과 날짜를 넘긴 기록이 제자리에 보여요": 자정을 넘긴 기록 처리가 문제였다(우리 R12·S9와 같은 문제).
+  - 처음 적은 "달력 링"은 할 일 맥락의 문구라 기록 달력과 같은지 알 수 없다(정정).
+- 리뷰 중 "업데이트 뒤 누적 공부 시간이 0시간으로 보였다"는 불만이 있다: 쌓인 기록이 사라지는 것이 사용자에게 가장 큰 실망이다.
+- 출처: App Store 올클 페이지(apps.apple.com/kr/app/id1598278474), 플래텀 기사(platum.kr/archives/195012), 모트모트(motemote.kr/allcl-app).
+
+### 0A. 전제 점검
+- 진짜 문제: 어제 전 기록을 볼 수 없다. 공부하는 학생은 "이번 주 며칠 공부했나, 하루 몇 시간"을 보고 싶다(올클의 달력 링이 같은 필요).
+- "요약만 남기고 자세한 기록은 지워 DB 부담을 줄이자"는 전제는 숫자로 확인했다: 하루 기록은 많아야 50줄 안팎(알림 답 조각 + 타이머 세션) [estimated], 1년 약 1만 8천 줄·몇 MB [estimated]. SQLite에서 날짜 범위 읽기는 인덱스로 몇 ms다. **DB 부담은 실제 문제가 아니다.** 반면 지우면 되돌릴 수 없고(옛 날 시간표·고치기 불가), W2 서버 동기화가 올릴 자료가 사라진다.
+- 크기 실측(2026-11-26, 같은 모양 SQLite 표에 1년 치 가짜 기록, VACUUM 뒤): 자세한 기록 하루 30줄 **1.69MB/년**, 하루 50줄 **2.81MB/년** [measured: scratchpad 실험]. 하루 요약만(항목 8줄/일) **76KB/년** [measured]. 차이는 1년에 약 1.6~2.7MB(사진 한 장 정도), 5년이어도 약 8~14MB.
+- 따라서 화면은 "어제·오늘 자세히 + 그 전은 숫자"로 하되, 저장은 그대로 두고 숫자는 읽을 때 계산하는 쪽이 맞는지 먼저 정한다(D1).
+
+- 올클 실기기 확인(2026-11-26, 사용자 폰 adb 캡처, 조작 없음) 타이머 화면: 위에 이번 주 날짜 띠(월~일, 오늘 강조, 날짜를 눌러 그날로), 큰 숫자 00:01:13(시:분:초), 과목별 타이머 목록(영어 00:01:13·독서), 오른쪽 TIMELINE = 새벽 5시~다음 날 4시 세로 줄 × 10분 칸 격자(텐미닛 플래너, 잰 시간이 칸에 칠해짐), 오른쪽 위 통계(막대 그래프) 아이콘. 통계·달력 화면은 2026-11-27에 확인(아래).
+- 올클 실기기 2차(2026-11-27, adb 캡처, 탭·스와이프로 화면만 넘김. 기록 변경 없음):
+  - 홈: 이번 주 날짜 띠 + 카드(타이머 "0h 0m", 할일, 미션) 마다 진행 링.
+  - "타이머 통계" 한 화면에 탭 [일간 | 주간 | 월간 | 랭킹]. 일간·주간은 맨 위가 **월 달력**이고 날짜 칸 아래에 그날 합계("0:01")만 숫자로. 일간은 날짜 하나, 주간은 한 주 줄을 고른다. 월간은 1~12월 칸에 달 합계.
+  - 고른 기간 아래: "총 0시간 1분 집중했어요!" + 과목별 막대·시간(영어 0시간 1분).
+  - 그 아래 비교 카드: "집중 시간이 전날보다/지난주보다/지난달보다 … 줄었어요·늘었어요" + 막대 그래프(일간: 이번 주 7일, 주간: 3주 전~이번 주, 월간: 6개월 꺾은선) + "이번주 금요일 vs 지난주 금요일" 두 막대.
+  - 하루 타임라인(텐미닛 플래너)은 통계가 아니라 타이머 화면 오른쪽에 있다(날짜 띠로 그날 고름).
+- 올클 타이머 3차(2026-11-27, 보기만, 저장·시작·지우기 안 함):
+  - 날짜 띠(홈·타이머 위)에서 지난 날을 누르면 그날 화면 전체가 그날 것으로 바뀌고 "오늘 날짜로" 버튼이 뜬다. 지난 날은 재생 버튼 대신 과목 색 막대(시작 불가), 큰 숫자는 그날 합계, 타임라인은 그날 기록.
+  - 홈 카드도 그 날짜의 타이머 합계와 링(0h 1m).
+  - [+] 메뉴: 사진 내보내기 · 시간 수정 · 타이머 추가/편집.
+  - **시간 수정**: 그날 세션을 시간순 세로 목록(시작~끝 시각, 과목, 길이 "영어 58초"), 세션 사이 빈 시간은 "잠깐 쉬었어요 1시간 8분 7초", 위·아래 "추가하기 +"로 세션을 손으로 넣음, 맨 위 ‹ › 로 날짜 이동, 맨 위 그날 합계.
+  - **사진 내보내기**: 날짜·TOTAL TIME·과목별 시간·10분 타임라인을 한 장 이미지 카드로 [저장하기](공스타그램용).
+  - **타이머 추가/편집**: 과목마다 분류 태그("공부"), 수정·숨김·순서 손잡이. "숨긴 타이머 *이미 측정한 기록은 사라지지 않아요".
+  - 설정: 화면 항상 켜짐, 명언, 조 안내 문구, 뽀모도로 알림, 캐릭터 변경, 다른 앱 사용(타이머 중 차단하지 않을 앱).
+  - 우리와 비교: 지난 날 보기·과목 숨김(기록 유지)·시:분:초·"쉬었어요"(우리 휴식 개념)는 같은 방향. 우리에게 없는 것은 **타이머 세션 손으로 고치기·넣기**(우리는 FORGOT 끝 시각 고치기뿐), **하루 기록 이미지 내보내기**, 다른 앱 차단, 화면 항상 켜짐(우리 TODO 보류).
+  - 우리와 다른 점: 올클은 비교 문구가 중심이다. 우리는 CEO 4 E3에서 "어제와 비교"를 안 하기로 했다(사실만 원칙). 칸 숫자는 공부 합계 하나뿐(색·링 없음).
+- 참고 화면(사용자, 2026-11-26): 일간 스와이프·주간/월간 합계·월간 달력·날짜별 목록 모두. 시안 `~/.gstack/projects/wonseokjee-LEFT30_APP/designs/history-20261126/history.html`.
+- 모드: SELECTIVE EXPANSION(사용자 선택). 기본 골격 = 어제·오늘 자세히 + 그 전 날짜별 숫자 목록. E1 일간 스와이프·E2 주간/월간 합계·E3 월간 달력은 하나씩 고른다.
+
+### 받아들인 범위 (CEO 5, D3.final A)
+```
+기록 탭  [지난 기록]          ← 오른쪽 위 버튼 하나(D6·D9). 시간표 두 열은 그대로
+ ┌ 어제 │ 오늘 ┐
+ └─────┴─────┘
+지난 기록 화면  [날짜별 | 주간 | 월간]
+ 날짜별: 11/25 (화) [▓▓▒▒  ] 공부 4:10   ← C2: 하루 막대 세 단계(▓ 공부·▒ 다른 기록·빈칸) + 타이머 공부
+         11/24 (월) [▓░    ] 공부 2:05      오늘부터, 아래로 내리면 30일씩 더 읽음
+         ...                              줄을 누르면 ─┐
+                                                      ▼
+ 그날 자세히(E1): 한 열 시간표, ‹ › 와 좌우 스와이프로 하루씩, 칸을 누르면 기록 시트
+ 주간·월간(E2·E3): 기간 ‹ › → 합계 → 평균·공부한 날 → 달력(주간 한 줄·월간 한 달, 칸 누르면 E1) → 항목별. 날마다 막대 없음(디자인 리뷰 6 K1~K3, 비교 없음)
+```
+- 저장은 그대로(C1): 숫자는 보일 때 entry에서 계산. 나중에: E4 세션 고치기, E5 이미지 내보내기.
+
+### 범위 문서 검토 뒤 정한 것 (2026-11-27, spec review 1회차 6/10)
+사용자 답(D4~D7):
+- **C2 막대는 세 단계**(D4 A, D11 A로 고침): 진함 = 타이머 공부(숫자와 같은 값, S4), 옅음 = 다른 기록(알림 답 공부 포함), 빈칸 = 기록 없음. 계산은 `buildColumn`이 아니라(겹침을 풀지 않음, timeline.ts:157) 기록의 밀리초 구간을 진함·옅음으로 나눠 `mergeSpans`로 합치고, 진함과 겹친 옅음은 뺀다. 막대 전체 = 그날 길이(`dayBounds`, 서머타임 날 23·25시간).
+- **E2 항목별 시간 = 공부 아래 항목**(D5 A): TOEIC·수학·공부(항목 없이)별 타이머 공부. 합 = 맨 위 합계(S4·목표 줄과 같은 규칙).
+- **통계 입구 = 기록 탭 오른쪽 위 버튼**(D6 A), 뒤로가기로 기록 탭. 그날 자세히(E1)에서 뒤로가면 들어온 곳(목록 또는 통계).
+- **하루 평균 = 합계 ÷ 기간의 지난 날 수**(D7 A, 오늘 포함·미래 제외). "공부한 날" = 타이머 공부 > 0인 날, "공부한 날 n/m"으로 따로.
+지금까지의 규칙을 따르는 명확화(질문 없음):
+- 주 = 월~일(올클과 같음), 기기 시간대. 달에 걸친 주는 그대로 7일.
+- 자정을 넘긴 세션은 날짜별 몫만(R12). "(0시부터)"(S9)는 홈 바닥 줄에만, 목록·통계에는 붙이지 않는다.
+- 진행 중 타이머는 지금까지 넣고, 화면이 보이는 동안 1분마다 다시 계산(오늘이 든 기간 전체: 오늘 줄·이번 주·이번 달·오늘 자세히).
+- 목록은 오늘부터(D9로 시간표와 다른 화면이 되어 그저께부터를 고침), 현지 자정이 지나면 하루씩 밀린다. 30일씩 더 읽고 첫 기록 날에서 멈춘다. 기록 없는 날이 이어지면 "11/1~11/20 기록 없음" 한 줄.
+- E1 ‹ ›·스와이프 범위 = 첫 기록 날 ~ 오늘. 달력은 미래 날 숫자 없음, 첫 기록 전 달로는 넘어가지 않는다. 첫 기록 날 전과 미래 날 칸은 누를 수 없다.
+- 읽는 중·실패: D30~D32(자리 한 줄 + [다시 시도], 1초 뒤 뼈대).
+- 지운 기록은 세지 않는다(`deleted = 0`, 기존 조회).
+- 남는 위험: 날짜 경계는 지금 기기 시간대로 다시 자른다. entry에 `tz`가 있지만 하루 경계는 기록마다가 아니라 날마다 하나여야 시간표·홈과 숫자가 같아서 쓰지 않는다. 시간대를 바꾸면 옛 날 경계가 달라질 수 있다.
+- eng 리뷰로: 기간을 한 번 읽어 날짜별로 나눈다. 멈춤·뽀모도로 묶기를 `find`/`filter`에서 Map으로(n×m). `IN` 변수 한도는 쓰는 SQLite 버전에서 확인.
+
+### 리뷰 본문에서 정한 것
+- **D9 A (2026-11-27, list-place.html을 본 뒤)**: 날짜 목록은 시간표 아래가 아니라 기록 탭 오른쪽 위 버튼 하나('지난 기록', D6 자리) 뒤의 화면에 둔다. 그 화면이 [날짜별|주간|월간]. 까닭: 시간표가 0~24시 세로(1440분 × 1.1dp ≈ 1,600dp)라 아래에 두면 자정까지 내려야 보인다.
+
+- **D10.1 (2026-11-27)**: 주간·월간의 날마다 막대를 누르면 그날 자세히(E1). → 디자인 리뷰 6 K2로 날마다 막대를 없애고 달력 칸 누름이 대신한다. D10.1의 나머지(E1 위 요약 한 줄, 첫 날 빈 화면 문구)와 D10.2(달력 오늘 칸 테두리, 공부 양 진하기)는 고르지 않아 만들지 않는다.
+
+### 리뷰 본문 (CEO 5, 1~11절)
+**외부 검토 (Codex + Claude 에이전트, 2026-11-27)**: Codex는 저장소를 읽지 못해 계획만 보고 4건, Claude는 코드로 8건. 고친 것: 막대 계산 근거(buildColumn은 겹침을 풀지 않음), '최대 길이' 경계 삭제, 진행 중 반영 범위, 먼저 할 리팩터 순서, 시간대 이유. 물은 것: D11(막대 진함 = 타이머 공부, D4를 고침), D12(옛 칸 시트), D13(E2·E3 그대로, 사용자 A). '시장 확인' 절 분량 지적은 기록으로 두고 그대로.
+
+**1. 구조**
+```
+ (tabs)/plan.tsx ─ Timetable (그대로) ── [지난 기록] ──▶ app/history (새 화면)
+                                                         ├ 날짜별: DayRow × n ──누름──┐
+                                                         ├ 주간·월간: MonthCalendar ─┤──▶ app/day/[date] (E1)
+                                                         │            StatBars ─────┘     buildColumn 한 열
+                                                         └ 계산: record/history.ts (새, 순수 함수)
+ record/history.ts ← loadTimelineEntries · dayBounds · studySpans · mergeSpans · msIn (기존)
+ 먼저 할 일: ① 공부 계산을 하루·기간 함수로 떼어 홈·목표 줄이 같은 함수를 쓰게(숫자 같음 테스트) ② Timetable의 한 열을 날짜를 받는 부품으로 떼기(어제·오늘 화면 동작은 그대로) ③ 새 화면
+```
+- 새 표·마이그레이션·서버·동기화 변경 없음(C1). 새 의존성 없음: 스와이프는 이미 있는 `react-native-gesture-handler` 또는 가로 `FlatList pagingEnabled`, 막대는 `View`.
+- `record/history.ts`(가칭): `daySummary(entries, day, now) → {studyMs, studyMin, otherMin, recorded}`, `periodStats(from, to)`, `firstRecordDay(db)`, 빈 날 묶기. 타이머 공부는 `todayStudy`와 같은 규칙(S4)을 함수 하나로 재사용해 홈·목표 줄·목록·통계가 같은 숫자를 낸다.
+- 네 경로: 정상 = 숫자·막대 / 없음 = 첫 기록 전 → 목록 끝, 칸 못 누름 / 빈 = 기록 없는 날 "기록 없음"·연속은 한 줄 / 오류 = DB 읽기 실패 → D30 한 줄 + [다시 시도].
+- 되돌리기: 앱 화면만 더하는 일이라 커밋 되돌리기로 끝(5/5). 서버·데이터에 남는 것 없음.
+**2. 오류 지도**
+| 경로 | 무엇이 잘못되나 | 처리 | 사용자가 보는 것 |
+|---|---|---|---|
+| 날짜별 30일 읽기 | SQLite 오류 | `console.warn('history load failed')` + 실패 표시 | "기록을 불러오지 못했어요" + [다시 시도] (D30) |
+| 더 읽기(다음 30일) | 오류 | 이미 그린 줄은 두고 목록 끝에 한 줄 | "더 불러오지 못했어요 [다시 시도]" |
+| 주간·월간 계산 | 오류 | 위와 같음 | 같은 한 줄 |
+| 그날 자세히 | 오류 | 위와 같음 | 같은 한 줄, ‹ ›는 그대로 |
+| 기록 시트 저장(E1) | 기존 저장 오류 | 기존 처리 그대로 | 기존 |
+삼키는 오류 없음. 읽는 중은 D32(1초 뒤 뼈대).
+**3. 보안**: 새 입력·API·권한 없음. 자기 기기 DB만 읽는다. 문제 없음.
+**4. 흐름·경계 사례**
+| 상호작용 | 경계 | 처리 |
+|---|---|---|
+| 목록 끝까지 빨리 내림 | 더 읽기가 겹침 | 읽는 중이면 다음 요청 안 함(한 번에 하나) |
+| 지난 기록을 연 채 자정 | 오늘 줄 | 화면이 다시 보일 때·1분마다 오늘 날짜를 다시 셈 |
+| E1에서 옛 칸 고침 | 목록·통계 숫자 | `lastSaved`가 바뀌면 다시 읽음(시간표와 같은 신호) |
+| E1에서 그저께보다 전 칸 | 기록 시트가 '지금' 기준 제안 | D12 A: 그 칸 하나만 7칸으로 고침(빈 칸 묶기·어제와 같아요·이어하기 제안 없음). 어제·오늘은 지금과 같음 |
+| E1 스와이프 | 세로 스크롤과 겹침 | 가로 움직임이 클 때만 넘김, ‹ ›도 둠 |
+| 진행 중 타이머 | 오늘·이번 주 | 지금까지만, 1분마다 |
+| 몇 달 쉼 | 빈 줄 | "11/1~11/20 기록 없음" 한 줄 |
+| 같은 날 두 번 누름 | 화면 두 번 열림 | 이동 중엔 무시(expo-router 기본 + 누름 잠금) |
+**5. 코드 품질**: 공부 계산을 화면마다 새로 쓰지 않고 `todayStudy`의 규칙을 하루·기간에 쓰는 함수로 뽑는다(홈·목표 줄이 이미 쓰는 것과 같은 함수). 그 밖에 문제 없음.
+**6. 테스트**(Node SQLite, 기존 `test/nodeDb.ts`)
+- `daySummary`: 진함·숫자 = 타이머 공부, 알림 답 공부는 옅음 / 타이머와 알림 답이 겹친 시간 한 번만 / 자정 넘긴 세션 날짜별 몫(R12) / 서머타임 23·25시간 날 / 진행 중 / 지운 기록 제외 / 빈 날.
+- `periodStats`: 주 = 월~일, 하루 평균 = 지난 날 수(오늘 포함·미래 제외), 공부한 날 n/m, 공부 아래 항목 합 = 합계.
+- 빈 날 묶기, 첫 기록 날에서 목록 끝, 달력 첫 기록 전·미래 칸 못 누름.
+- 화면: 읽기 실패 한 줄 + 다시 시도(Timetable과 같은 방식).
+- 깨려는 테스트: 홈 "타이머 공부"와 같은 날 목록 숫자가 다르면 실패(같은 함수 사용 확인).
+**7. 성능**: 한 달 = 최대 약 1,500줄 읽기 + 30번 계산, 폰에서 수십 ms로 추정 [estimated]. `loadTimelineEntries`는 아래 경계 없이 옛 기록을 훑지만(1년 약 1.8만 줄, 수 ms) 스톱워치는 길이 상한이 없어 '최대 길이' 경계는 기록을 빠뜨린다 → 두지 않는다. 고칠 것은 멈춤·뽀모도로 `find`/`filter`(timeline.ts:261, 한 달 약 225만 번 비교) → Map. 기간은 한 번 읽어 날짜별로 나눈다(eng 리뷰).
+**8. 관찰**: 서버가 없는 화면이라 실패는 `console.warn`(시간표와 같음). 2주 테스트에서 '지난 기록'을 연 횟수를 이벤트로 셀지는 W2 지표(G24)와 함께 정한다(나중에).
+**9. 배포**: 마이그레이션 없음. 앱만. 기기를 바꾸거나 다시 깔면 옛 기록은 W2 entry 동기화와 `GET /sync` 복원이 있어야 돌아온다(C1의 '1년 뒤에도'는 W2에 기댄다).
+**10. 앞으로**: 같은 `daySummary`를 E5(이미지 내보내기)·코칭(F3)이 그대로 쓴다. 되돌리기 쉬움 4/5(공부 계산·한 열 부품을 떼는 리팩터가 들어감). 고른 더할 거리는 서로 맞물린다(달력 → E1, 막대 → E1).
+**11. 디자인**
+```
+기록 탭 ─[지난 기록]→ 지난 기록 [날짜별|주간|월간] ─줄·칸·막대 누름→ 그날 자세히 ‹ › ─칸 누름→ 기록 시트
+   ▲                         │ 뒤로                                   │ 뒤로
+   └─────────────────────────┘                                        └→ 들어온 곳
+```
+| 화면 | 읽는 중 | 빈 | 오류 | 정상 | 일부 |
+|---|---|---|---|---|---|
+| 날짜별 | 1초 뒤 뼈대 | 오늘 줄 하나 | 한 줄 + 다시 시도 | 목록 | 더 읽기 실패는 끝에 한 줄 |
+| 주간·월간 | 같음 | 0:00, 공부한 날 0/n | 같음 | 달력·합계 | - |
+| 그날 자세히 | 같음 | 빈 열(칸 누르면 기록) | 같음 | 한 열 | - |
+- 접근성: 막대는 읽어 주기로 "공부 4시간 10분, 다른 기록 6시간"(색·진하기만으로 뜻을 전하지 않음). 달력 칸은 360dp 폭에서 약 48dp, 글자 1.3배는 기존 `MAX_SCALE`.
+- 큰 화면 작업이라 구현 전에 /plan-design-review를 한 번 권한다(지난 기록 화면 배치·글자 크기·고양이 디자인과 맞춤).
+
+### 결정 장부 (CEO 5)
+| ID | 계약·근거 | 지금 | 제안 | 상태 | 승인·범위 |
+|---|---|---|---|---|---|
+| C1 | 옛 날짜의 저장 방식. `entry_start` 인덱스, W2 동기화, 실측 1.7~2.8MB/년 대 76KB/년 | 자세한 기록을 모두 둠 | A 다 두고 읽을 때 요약 | approved | D1 A(2026-11-26, 사용자가 "a,b 용량차이가 많이 날까" 물은 뒤 실측을 보고 A). 자세한 기록은 지우지 않는다. 옛 날짜 숫자는 보일 때 entry에서 계산한다. 새 표·지우기·동기화 변경 없음 |
+| C2 | 날짜 한 줄에 보일 숫자. S4(타이머 공부), 7칸 기록 | 없음 | A 타이머 공부 + 하루 막대(세 단계) | approved | D2 A(2026-11-27, 비교 시안 day-row.html을 본 뒤), D4 A로 막대를 세 단계로 고침. 목록 한 줄 = 날짜 + 하루 막대(진함 공부·옅음 다른 기록·빈칸, 색 없음 P3) + "공부 h:mm"(타이머 공부, S4와 같은 값). 기록 없는 날은 "기록 없음". 달력 칸은 숫자만 |
+| E1 | 일간 스와이프(어느 날이든 자세히) | 없음 | 넣기 | approved | D3.1 A(2026-11-27). 날짜 줄·달력 칸을 누르면 그날 한 열 시간표, 좌우로 밀어 하루씩. 지난 칸 누르면 지금처럼 기록 시트(고치기). |
+| E2 | 주간·월간 합계 | 없음 | 넣기 | approved | D3.2 A(2026-11-27, 권장 B 대신). 통계 화면 [주간|월간]: 타이머 공부 합계·하루 평균(지난 날 수로, D7)·공부한 날 n/m(타이머 공부 > 0)·공부 아래 항목별 시간(D5)·날마다 막대. 비교 문구 없음(CEO 4 E3). |
+| E3 | 월간 달력 | 없음 | 넣기 | approved | D3.3 A(2026-11-27). 통계 화면 맨 위 월 달력, 칸 = 날짜 + 타이머 공부 숫자(D2), 누르면 E1. 주·달 고르기도 달력으로. |
+| C3 | 막대 단계·항목별 시간·통계 입구·평균 분모 | - | D4 A 세 단계, D5 A 공부 아래 항목, D6 A 기록 탭 오른쪽 위, D7 A 지난 날 수 | approved | 2026-11-27 사용자 D4~D7(spec review 1회차 지적 뒤). C2 막대를 세 단계로 고침 |
+| C4 | 날짜 목록 자리 | 시간표 높이 약 1,600dp | A 기록 탭 오른쪽 위 '지난 기록' 화면 [날짜별|주간|월간] | approved | D9 A(2026-11-27, 리뷰 1절). 목록은 오늘부터 |
+| C5 | 작은 더할 거리 | - | 주간·월간 막대 누르면 그날 | approved | D10.1(2026-11-27). 나머지 4개는 고르지 않음 → 만들지 않음 |
+| C6 | 외부 검토 뒤 | - | D11 A 진함 = 타이머 공부, D12 A 그저께 전 칸은 그 칸만, D13 A E2·E3 그대로 | approved | 2026-11-27 사용자 |
+| E4 | 타이머 세션 손으로 고치기·넣기(올클 '시간 수정') | FORGOT 끝 시각 고치기뿐 | 나중에 | deferred | D3.4 B(2026-11-27). TODO: 테스터 뒤 따로 CEO 리뷰(손으로 넣은 시간을 S4·목표 줄 '타이머만'에 넣을지). |
+| E5 | 하루 기록 이미지 내보내기(올클 '사진 내보내기') | 없음 | 나중에 | deferred | D3.5 B(2026-11-27). TODO: 테스터가 공유를 원하는지 본 뒤 디자인 리뷰와 함께(react-native-view-shot 또는 글자 공유). |
+
+## 디자인 리뷰 6 (2026-11-27, /plan-design-review, 지난 기록 화면)
+결정 K1~K12는 화면 디자인 정본 `left30-visual.md` 4.3g에 적었다. 질문 D1~D13(D1 범위, D2~D13 결정 12개), 시안은 HTML(실제 색·주아, 360dp 실제 크기)로 Edge에서 봤다(사용자 규칙: 화면 질문은 브라우저 예시 먼저). AI 그림 시안은 쓰지 않음.
+
+**외부 디자인 검토**: Codex(계획·디자인 발췌를 프롬프트에 넣음, 완료) + Claude 에이전트(코드 확인, 완료). 둘 다 카드·장식 없음(하드 리젝션 0). 둘이 같이 짚은 것: 달력 누름의 뜻(Critical) → K1, 월간 막대 30개 못 누름 → K2, 그날 자세히 머리 → K5, 밤 대비, 1.3배 넘침 → K11. Claude만: 합계가 달력에 밀림 → K3, 칸 46.9dp → K10, 막대 세 단계 대비 → K8, 밤 색 코드 미반영(T-D1), 뒤로 왔을 때 상태 → K4. Codex만: 오늘 복귀 버튼, 막대 범례(둘 다 넣지 않음: 화살표·뒤로로 충분, 범례 대신 숫자·읽기 문구, P3).
+
+```
+DESIGN OUTSIDE VOICES — LITMUS SCORECARD
+  Check                          Claude  Codex  Consensus
+  1. 브랜드가 첫 화면에           NO      YES    DISAGREE → K7 고양이 띠
+  2. 시선 중심 하나               NO      NO     CONFIRMED 실패 → K3(합계 먼저)
+  3. 제목만 훑어도 이해           YES     NO     DISAGREE
+  4. 영역마다 할 일 하나          NO      NO     CONFIRMED 실패 → K1
+  5. 카드가 꼭 필요한가           YES*    NO     카드 없음(*'카드 없음'으로 답함)
+  6. 움직임이 위계를 돕나         N/A     NO     움직임 없음
+  7. 그림자 없이 완성도           YES     YES    CONFIRMED
+  Hard rejections                0       0
+```
+
+| 관점 | 처음 | 뒤 | 남은 것 |
+|---|---|---|---|
+| 1 정보 구조 | 4 | 8 | 글자 크기·간격은 5·6에서 정함 |
+| 2 상태 | 6 | 9 | - |
+| 3 흐름 | 7 | 8 | - |
+| 4 AI 티 | 7 | 8 | - |
+| 5 디자인 기준 | 5 | 8 | 작은 글자 13 주아는 6.1 보류(폰에서 확인) |
+| 6 화면·접근성 | 5 | 8 | 360dp·1.3배 폰 확인 |
+| 7 결정 | - | 12 결정, 0 미룸 | - |
+
+**흐름(관점 3)**
+| 단계 | 사용자가 하는 일 | 느낌 | 받쳐 주는 것 |
+|---|---|---|---|
+| 1 | 시간표에서 [지난 기록] | "지난주는 어땠지" | 늘 날짜별, 오늘부터(K4) |
+| 2 | 날짜 줄을 훑음 | 한눈에 파악 | 세 단계 막대 + 공부 h:mm, 빈 날 묶음 |
+| 3 | 줄을 눌러 그날로 | 그날을 떠올림 | 첫 기록으로 내려감, ‹ ›로 하루씩(K5) |
+| 4 | 틀린 칸을 고침 | 바로잡은 안심 | 그 칸만 고치는 시트(D12), 돌아오면 숫자 바뀜 |
+| 5 | 주간·월간 | 쌓인 양 실감 | 합계 먼저(K3), 비교 없음 |
+
+### NOT in scope (디자인 리뷰 6)
+- 그날 자세히 위 공부 요약 한 줄(D5 C, CEO 5 D10.1에서도 고르지 않음).
+- 오늘로 돌아가기 버튼(Codex 제안): 날짜별 첫 줄이 오늘이고 뒤로 한 번이면 됨.
+- 막대 범례: 숫자와 화면 읽기 문구가 뜻을 알림.
+- 달력 진하기·오늘 칸 테두리(CEO 5 D10.2 고르지 않음).
+
+### What already exists
+- 시간표 한 열(`components/timetable/Timetable.tsx`의 열 그리기, CEO 5에서 부품으로 뗌), 읽기 실패 한 줄·다시 시도(D30), 뼈대(D32), H9 칸 모양, 공통 `Text`(주아·`MAX_SCALE`), 테마 `acc`·`border`·`cell`, 고양이 띠 자리(`STRIP_H`).
+
+### Implementation Tasks (디자인 리뷰 6)
+- [ ] **T-D1 (P1, human: ~30분 / CC: ~5분)** — theme — 밤 `sub` `#CDBEAF`, `border` `#A39385`로 고치기(11-24 결정 미반영, 막대 옅음 K8이 이 값을 씀)
+  - Files: `application/theme/theme.ts` · Verify: `npx tsc --noEmit`, 밤 화면 눈 확인
+- [ ] **T-D2 (P1, human: ~1일 / CC: ~45분)** — 지난 기록 화면 — 뒤로 줄·탭(K4·K9)·날짜별 줄(K8·K12)·주간·월간 순서(K3)·달력 부품(K1·K10·K11)·고양이 띠 여백(K7)
+  - Files: `application/app/history.tsx`(새), `components/history/*`(새) · Verify: jest(달력 칸 범위·첫 기록 전 disabled), 360×640·글자 1.3배 에뮬레이터
+- [ ] **T-D3 (P1, human: ~4시간 / CC: ~25분)** — 그날 자세히 — 두 줄 머리·끝 날 disabled·첫 기록 스크롤·스크롤 유지(K5)
+  - Files: `application/app/day/[date].tsx`(새) · Verify: 첫 기록 날·오늘에서 화살표 disabled, 넘김 뒤 스크롤 위치
+- [ ] **T-D4 (P2, human: ~1시간 / CC: ~10분)** — 화면 읽기 문구(날짜 줄·달력 칸·막대)
+  - Verify: TalkBack으로 한 화면 읽기
+
+## Design Review Completion Summary (디자인 리뷰 6)
+```
+  +====================================================================+
+  |         DESIGN PLAN REVIEW — COMPLETION SUMMARY (디자인 리뷰 6)      |
+  +====================================================================+
+  | System Audit         | DESIGN.md 없음(정본 left30-visual.md), UI 3화면 |
+  | Step 0               | 5/10, 7개 관점 모두                          |
+  | Pass 1  (Info Arch)  | 4/10 → 8/10 after fixes                      |
+  | Pass 2  (States)     | 6/10 → 9/10 after fixes                      |
+  | Pass 3  (Journey)    | 7/10 → 8/10 after fixes                      |
+  | Pass 4  (AI Slop)    | 7/10 → 8/10 after fixes                      |
+  | Pass 5  (Design Sys) | 5/10 → 8/10 after fixes                      |
+  | Pass 6  (Responsive) | 5/10 → 8/10 after fixes                      |
+  | Pass 7  (Decisions)  | 12 resolved, 0 deferred                      |
+  +--------------------------------------------------------------------+
+  | NOT in scope         | written (4 items)                            |
+  | What already exists  | written                                      |
+  | TODOS.md updates     | 0 items proposed (작업은 T-D1~T-D4)          |
+  | Approved Mockups     | HTML 시안 6개(AI 그림 0)                     |
+  | Decisions made       | 12 added to plan                             |
+  | Decisions deferred   | 0                                            |
+  | Overall design score | 4/10 → 8/10                                  |
+  +====================================================================+
+```
+Plan is design-complete. 구현 뒤 /design-review로 화면 확인.
+
+### Unresolved Decisions
+없음.
+
+## Eng Review 7 (2026-11-27, /plan-eng-review, 지난 기록 구현)
+대상(고정): 이 문서의 "CEO 리뷰 5: 날짜별 기록 보기"와 "디자인 리뷰 6"(K1~K12, `left30-visual.md` 4.3g).
+
+**범위 기록(Scope Challenge B)**: feature answers: 없음(줄일 기능 제안 없음); structure: Smaller arrangement (D1, 2026-11-27); accepted scope: CEO 5 + 디자인 6 그대로, 파일 10개(새 5: `record/history.ts`, `components/timetable/DayColumn.tsx`, `app/history.tsx`, `components/history/Calendar.tsx`, `app/day.tsx` / 고침: `Timetable.tsx`, `record/timeline.ts`, `RecordSheet.tsx`, `theme/theme.ts`, `app/_layout.tsx`); pending remedies: R40~R42. Scope Challenge 결과: scope accepted as-is.
+
+**정정(질문 없음, 코드 확인)**
+1. 계획 "먼저 할 일 ① 공부 계산을 하루·기간 함수로 떼기"는 과장. `todayStudy(entries, now, day)`(`record/timerHome.ts:201`)가 이미 아무 날의 `[시작, 끝)`을 받는다. 날짜 줄·달력 칸 숫자 = `todayStudy(entries, now, dayBounds(date, tz)).focusMs` 그대로. 새로 필요한 것은 항목별 합(R42)과 막대 구간(K8)뿐.
+2. CEO 5 D12의 근거("기록 시트가 오늘 기준으로 제안해 엉뚱")는 일부 틀림: `emptySlotBefore`는 답 창이 지난 칸에서 이미 `null`(`record/recordLogic.ts:43` `if (params.now.getTime() > s + SLOT_MS + ANSWER_WINDOW_MS) return null;`), `continueCandidate`는 누른 칸 앞 기록 기준(`record/entries.ts:211`), '어제와 같아요'는 아침 시트에만 있음(`RecordSheet.tsx:87`). → R40으로 다시 묻는다.
+
+## Decision ledger (Eng 7)
+
+### R40: 그저께 전 칸의 기록 시트 (CEO 5 D12 다시)
+Finding: 1, INFORMATIONAL, confidence 9/10, `components/record/RecordSheet.tsx:384` `const candidate = existing ? null : await continueCandidate(db, sheetSlot);`, reviewer: Claude(본 리뷰)
+Plan baseline: CEO 5 D12 A(2026-11-27) "그저께 전 칸은 그 칸만 7칸으로 고침, 빈 칸 묶기·어제와 같아요·이어하기 제안 없음". 근거 문장이 틀렸음(정정 2).
+Runtime evidence: 빈 칸 묶기는 옛 칸에서 이미 안 뜸. 이어하기는 그날 앞 기록을 제안(그날 맥락). 어제와 같아요는 칸 시트에 없음.
+Comparison grid:
+| 선택 | 지금 | A | B |
+|---|---|---|---|
+| 옛 칸 이어하기 제안 | D12 A: 끔 | 끔(D12 그대로, `continueCandidate`를 그저께 전이면 부르지 않음) | 켬(지금 코드 그대로) |
+| 빈 칸 묶기 | 옛 칸에서 이미 꺼짐 | 그대로 | 그대로 |
+Question D2: 그저께보다 전 칸을 눌렀을 때 기록 시트(CEO 5 D12 다시). 권장 B(지금 시트 그대로).
+Header: 옛 칸 시트
+Options:
+A) 이어하기도 끔 (D12 그대로) — 그저께 전 칸이면 continueCandidate를 부르지 않고 7칸만
+B) 지금 시트 그대로 (recommended) — 이어하기는 그날 앞 기록 기준, 빈 칸 묶기는 이미 안 뜸
+State: approved
+Actual answer: A (D2, 2026-11-27, 사용자. 권장 B 대신 D12 유지)
+Accepted scope: `RecordSheet.tsx`에서 누른 칸의 날짜가 어제보다 전이면 `continueCandidate`를 부르지 않는다(후보 null). 빈 칸 묶기는 지금 코드로 이미 꺼짐. 테스트: 그저께 전 칸 → 후보 없음, 어제 칸 → 지금처럼 후보.
+History: CEO 5 D12 A(2026-11-27)를 근거 정정으로 다시 엶 → 같은 답 A.
+
+### R41: 날짜별 목록 더 읽기 방식
+Finding: 2, INFORMATIONAL, confidence 8/10, 계획 CEO 5 "30일씩 더 읽고 첫 기록 날에서 멈춘다. 기록 없는 날이 이어지면 '11/1~11/20 기록 없음' 한 줄", reviewer: Claude(본 리뷰)
+Plan baseline: 30일씩 달력 날짜로 더 읽기(CEO 5 명확화), 빈 날 묶음 한 줄.
+Runtime evidence: 미구현(제안). 30일 쪽 경계에서 빈 날 묶음이 둘로 끊기고, 3달 쉰 사용자는 빈 쪽을 3번 더 불러야 다음 기록에 닿음(계획 문장으로 추론).
+Comparison grid:
+| 선택 | 지금 | A | B |
+|---|---|---|---|
+| 다음 쪽 시작 | 30일 전 | 지금 가장 오래된 날보다 앞의 마지막 기록 날(`MAX(start_at) WHERE start_at < 커서`)로 건너뛰고, 그 사이는 '기록 없음' 한 줄 | 30일 전, 쪽 경계의 빈 날 묶음만 이어 붙임 |
+| 한 쪽 크기 | 30일 | 그 기록 날부터 거꾸로 30일 | 30일 |
+| 빈 날 묶음 | 한 줄 | 한 줄(쪽 경계 없음) | 한 줄(이어 붙임) |
+Question D3: 날짜별 목록을 아래로 더 읽는 방식. 권장 A.
+Header: 더 읽기
+Options:
+A) 앞 기록 날로 건너뛰기 (recommended) — 다음 쪽 = 가장 오래된 날보다 앞의 마지막 기록 날부터 거꾸로 30일, 사이는 '기록 없음' 한 줄, 앞 기록이 없으면 끝
+B) 30일 고정 + 이어 붙이기 — 계획대로 30일씩, 쪽 경계의 빈 날 묶음만 이어 붙임
+State: approved
+Actual answer: A (D3, 2026-11-27, 사용자)
+Accepted scope: `record/history.ts`에 `previousRecordDay(db, before, tz)`(`SELECT MAX(start_at) FROM entry WHERE deleted = 0 AND start_at < ?`, 색인 `entry_start`) → 다음 쪽 = 그 날부터 거꾸로 30일, 지금 쪽 끝과 그 날 사이는 '기록 없음' 한 줄(하루면 '11/20 기록 없음'), null이면 목록 끝. 첫 쪽(오늘부터)도 같은 규칙. 테스트: 석 달 빈 기간 한 줄, 쪽 경계에 빈 날 묶음이 끊기지 않음, 첫 기록 날에서 끝.
+History: -
+
+### R42: 항목별 타이머 공부 합을 한 함수로
+Finding: 3, INFORMATIONAL, confidence 8/10, `record/goals.ts:146-150` `for (const e of entries) { if (!isTimerStudy(e)) continue; ... ms.set(line, (ms.get(line) ?? 0) + msIn(studySpans(e, now).focus, day));` / 제안 호출처: 디자인 6 K3 '공부 아래 항목별'(통계, `record/history.ts`), reviewer: Claude(본 리뷰)
+Plan baseline: CEO 5 D5 A "항목별 = 공부 아래 항목, 합 = 맨 위 합계(S4·목표 줄과 같은 규칙)". 공유 방식은 정하지 않음.
+Runtime evidence: 같은 규칙(isTimerStudy + studySpans.focus를 하루 경계로 자름)이 goals.ts에 있고, 통계가 기간 전체로 같은 일을 새로 함.
+Comparison grid:
+| 선택 | 지금 | A | B |
+|---|---|---|---|
+| 항목별 합 계산 | goals.ts 안에만 | `record/timerHome.ts`(todayStudy 옆)에 `studyByItem(entries, now, span): Map<item_id, ms>` 하나, goalActuals와 통계가 같이 씀 | 통계가 history.ts에서 따로 계산(goals.ts는 그대로) |
+| 테스트 | goals.test | 새 함수 표 테스트 + goals 기존 테스트 그대로 통과 | history.test에 따로 |
+Question D4: 과목별 타이머 공부 합을 한 함수로 묶을까요. 권장 A.
+Header: 과목별 합
+Options:
+A) 한 함수로 묶기 (recommended) — timerHome.ts에 studyByItem(entries, now, span), goalActuals와 통계가 같이 씀
+B) 통계가 따로 계산 — history.ts에서 새로, goals.ts 그대로
+State: approved
+Actual answer: A (D4, 2026-11-27, 사용자)
+Accepted scope: `record/timerHome.ts`에 `studyByItem(entries, now, span): Map<string, number>`(isTimerStudy만, studySpans.focus를 span으로 자른 ms, item_id별). `goalActuals`(`record/goals.ts:143`)는 이 함수 결과를 목표 줄로 모으도록 바꾸고, 통계의 '공부 아래 항목별'도 이 함수. 테스트: 새 함수 표 테스트(항목 2개·자정 넘김·알림 답 공부 제외), goals 기존 테스트 그대로 통과.
+History: -
+
+### R43: 시간표 한 열을 떼어 낼 때 회귀 확인 방법
+Finding: 4, CRITICAL(회귀 위험), confidence 9/10, `components/timetable/Timetable.tsx:160` `const column = (day: Day) => {` (어제·오늘 두 열을 그리는 함수, 누름·정보 시트·계획 상자를 함께 가짐)를 `DayColumn.tsx`로 뗌(D1 Smaller), reviewer: Claude(본 리뷰)
+Plan baseline: CEO 5 eng 순서 ② "Timetable 한 열 부품 떼기(어제·오늘 화면 동작은 그대로)". 확인 방법은 정하지 않음.
+Runtime evidence: 화면 부품 테스트 도구가 없음(`application/package.json` jest 프리셋 jest-expo만, `*.test.tsx` 0개, testing-library 없음). 시간표 계산(`buildColumn`)은 `record/timeline.test.ts`에서 이미 테스트.
+Comparison grid:
+| 선택 | 지금 | A | B |
+|---|---|---|---|
+| 지킬 동작 | - | 어제·오늘 두 열의 블록 위치·이름·진행 중·계획 상자(오늘만)·지금 선, 빈 곳 누름 → 기록 시트(지난 칸만), 타이머 블록 누름 → 정보 시트, 처음 '지금' 줄로 스크롤 | 같음 |
+| 확인 방법 | 없음 | 에뮬레이터 확인표(위 7가지)를 커밋 전 한 번, 계산은 기존 timeline 테스트 | `@testing-library/react-native`(새 개발 의존성)로 DayColumn 렌더·누름 테스트 + 에뮬레이터 |
+| 의존성 | - | 없음 | dev 의존성 1개(무의존성 대안은 A) |
+Question D5: 시간표 한 열을 떼어 낼 때 회귀 확인 방법. 권장 A.
+Header: 회귀 확인
+Options:
+A) 에뮬레이터 확인표 (recommended) — 7가지를 커밋 전 에뮬레이터로 한 번, 계산은 기존 timeline 테스트
+B) 화면 테스트 도구 추가 — @testing-library/react-native로 DayColumn 렌더·누름 테스트
+State: approved
+Actual answer: A (D5, 2026-11-27, 사용자)
+Accepted scope: DayColumn을 뗀 커밋 전에 `npx expo run:android --device Pixel_5`로 확인표 7가지(블록 위치·이름, 진행 중, 계획 상자 오늘만, 지금 선, 빈 곳 누름 → 지난 칸만 기록 시트, 타이머 블록 → 정보 시트, 처음 지금 줄 스크롤)를 어제·오늘 화면과 그날 자세히에서 한 번씩. 새 의존성 없음. 기존 `record/timeline.test.ts` 그대로 통과.
+History: -
+
+### 리뷰 본문 (Eng 7)
+**1. 구조**
+```
+ app/(tabs)/plan.tsx ─ Timetable ─┬─ DayColumn ×2 (어제·오늘, 계획 상자는 오늘만)     ← 떼어 냄(R43 확인표)
+                                  └─ [지난 기록] → app/history.tsx
+ app/history.tsx  [날짜별 | 주간 | 월간]
+   ├ 날짜별: history.dayRows(db, page) ── previousRecordDay(R41) ── 빈 기간 한 줄
+   └ 주간·월간: history.periodStats(db, range) ─ Calendar(주 한 줄 / 달 한 달, K1·K10·K11)
+                                                  칸 누름 ─┐
+ app/day.tsx?date=YYYY-MM-DD ◀────── 줄 누름 ───────────────┘
+   └ DayColumn ×1 (‹ › = 첫 기록 날~오늘, K5) ─ 칸 누름 → RecordSheet(그저께 전이면 이어하기 없음, R40)
+ record/history.ts ← loadTimelineEntries(Map, timeline.ts) · dayBounds · todayStudy · studyByItem(R42, timerHome.ts) · mergeSpans
+```
+- 두 모양 비교(design-twice): ① 화면이 `loadTimelineEntries`와 계산 함수를 직접 부름 ② `record/history.ts`가 읽기·날짜별 나누기·막대·합계를 숨기고 화면은 결과(`DayRow[]`, `PeriodStats`)만 받음. ②를 고름: 작은 공개 면(함수 4개: `dayRows`, `periodStats`, `previousRecordDay`, `firstRecordDay`) 뒤에 날짜 경계(서머타임)·자정 넘김·막대 겹침 규칙을 숨기고 Node SQLite로 바로 테스트.
+- 빨간 깃발 점검: 두 가지 방법(공부 과목별 합) → R42로 하나. 같은 목록 두 곳(주 시작 월요일) → `history.ts` 상수 하나. 그 밖 없음.
+- 실패 한 가지: DB 읽기 실패 → 그 자리 한 줄 + [다시 시도](D30, 기존 Timetable 방식). `app/day.tsx`의 `date`가 없거나 날짜 모양이 아니거나 범위 밖이면 오늘(첫 기록 날~오늘로 자름). 새 의존성·네이티브·서버·마이그레이션 없음(배포 영향 없음).
+**2. 코드 품질**: 공유 코드는 R42 하나(goals.ts:146 + 통계). `todayStudy`는 이미 기간 경계를 받아 그대로 씀(정정 1). DayColumn props: `day, column, tz, onEmpty(minute), onTimerBlock(block)` — 누름 규칙(지난 칸만)은 호출하는 쪽에 둔다. 더 없음.
+**3. 테스트** (jest + `test/nodeDb.ts`, 화면은 R43 확인표)
+```
+CODE PATHS                                              USER FLOWS
+[+] record/history.ts (새)                              [+] 지난 기록 열기
+  ├── dayRows()                                           ├── [GAP] 늘 날짜별·오늘부터(K4) — 에뮬레이터
+  │   ├── [GAP] 타이머 공부 숫자 = todayStudy 값          ├── [GAP] 줄 누름 → 그날, 뒤로 → 보던 자리
+  │   ├── [GAP] 막대: 진함·옅음 겹침 한 번, 23·25시간 날  [+] 그날 자세히
+  │   ├── [GAP] 자정 넘긴 세션 날짜별 몫, 진행 중         ├── [GAP] 첫 기록 날·오늘에서 화살표 disabled
+  │   ├── [GAP] 지운 기록 제외, 빈 날                      └── [GAP] 옛 칸 → 이어하기 없음(R40)
+  │   └── [GAP] 빈 기간 한 줄·쪽 경계·첫 기록 날 끝(R41)  [+] 주간·월간
+  ├── periodStats()                                       ├── [GAP] 합계 먼저, 달력 칸 누름 → 그날
+  │   ├── [GAP] 주 = 월~일, 평균 = 지난 날 수(오늘 포함)   └── [GAP] 미래·첫 기록 전 칸 disabled
+  │   └── [GAP] 항목별 합 = 합계                        [+] 시간표(회귀)
+  ├── previousRecordDay() / firstRecordDay()              └── [R43 확인표] 7가지
+  │   └── [GAP] 없음 → null
+[+] record/timerHome.ts studyByItem() (R42)
+  └── [GAP] 항목 2개·자정 넘김·알림 답 공부 제외; goals 기존 테스트 ★★★ 그대로
+[+] record/timeline.ts loadTimelineEntries (Map)
+  └── [★★★ TESTED] 기존 timeline.test(동작 같음, 구현만 Map)
+[+] RecordSheet 옛 칸(R40) — 판단 함수 `offersContinue(slot, now, tz)`를 record 쪽에 두고 표 테스트
+COVERAGE(계획): 새 경로 14 중 테스트 있음 1, 나머지는 아래 계획 테스트
+```
+계획 테스트(`record/history.test.ts` 새, `record/timerHome.test.ts`·`record/goals.test.ts`에 줄 더하기):
+- dayRows: 숫자 = todayStudy(같은 날) / 타이머와 알림 답 겹침 → 진함만, 옅음에서 뺌 / 서머타임 23시간 날 막대 전체 = 23시간(뉴욕 tz) / 자정 넘긴 세션 → 두 날로 나눔 / 진행 중(end_at null) → now까지 / deleted 제외.
+  Value: protects=날짜 줄 숫자가 홈 '타이머 공부'와 같음; fails_when=history가 todayStudy 대신 따로 셈; why_new=새 함수; seam=none; no_claim=화면 그리기(에뮬레이터 확인)
+- R41: 11/27 기록, 8/1~11/20 비고, 7/31 기록 → 첫 쪽 뒤 '8/1~11/20 기록 없음' 한 줄, 다음 쪽 7/31부터 / 첫 기록 날 뒤 null.
+  Value: protects=빈 기간 한 줄·끊김 없음; fails_when=30일 고정 쪽으로 되돌림; why_new=새 규칙; seam=none; no_claim=스크롤 이벤트
+- periodStats: 11/23~11/29 주(오늘 11/27) → 평균 분모 5, 공부한 날 n/5, 항목별 합 = 합계 / 월간 11월 → 분모 27.
+- studyByItem: TOEIC·수학 두 항목, 23:30~00:30 세션 하루 경계로, how='answered' 공부 제외.
+- offersContinue: 그저께 칸 → false, 어제 칸 → true(R40).
+- 회귀: goals 기존 테스트(R42), timeline 기존 테스트(Map), Timetable 확인표(R43).
+Tests to retire: 없음.
+**4. 성능**: 한 달 읽기 = entry 최대 약 1,500줄 [estimated: 하루 50줄 × 30, CEO 5 0A], `loadTimelineEntries`는 `start_at < to`로 색인 `entry_start`를 타되 아래 경계가 없어 1년 약 1.8만 줄을 훑음 [estimated] → 수 ms로 보고 두지 않음(CEO 5, 스톱워치 길이 상한 없음). 멈춤·뽀모도로 `find`/`filter`(timeline.ts:261-266) → Map(CEO 5 승인). `IN (?, …)` 변수 1,500개는 SQLite 기본 한도 32,766 안 [estimated: expo-sqlite 동봉 SQLite 3.4x, 확인 안 함]. 1분마다 다시 읽기는 오늘이 든 화면만(CEO 5). `previousRecordDay`·`firstRecordDay`는 `entry_start` 색인 MAX/MIN 한 번.
+
+
+### 외부 검토 (Eng 7, Codex + Claude 에이전트, 2026-11-27)
+Codex(계획·코드 발췌를 프롬프트로) 3건, Claude 에이전트(코드 확인) 8건. 처리:
+- [반박] Codex High "타이머 둘이 겹치면 막대·숫자 어긋남": 타이머는 한 번에 하나(`record/timerLogic.ts:79` `if (await readRunning(tx)) return;`), 새 타이머는 now에 시작해 서로 겹치지 않음.
+- [정정, 둘 다] R41 조회: `MAX(start_at)`은 자정을 넘긴 기록을 놓침 → 앞 기록 날 = `start_at < 커서`인 기록 중 `MAX(COALESCE(end_at, now))`의 날(커서 전날로 자름). 빈 날 판단은 그날 `dayRows`의 recorded로. D3 A 그대로(구현 정정).
+- [정정] 스와이프: K5 '넘겨도 스크롤 자리 유지'를 지키려면 `FlatList pagingEnabled`(쪽마다 ScrollView)는 안 됨 → DayColumn 하나·ScrollView 하나, 이미 있는 `react-native-gesture-handler` Pan(`activeOffsetX`)으로 날짜만 바꿈. 새 의존성 없음.
+- [정정] 1분 갱신: 1분 신호는 오늘 줄·오늘이 든 주·달·오늘 자세히만 다시 계산, `lastSaved`·`blockVersion`이 바뀔 때만 불러 둔 쪽 전체를 다시 읽음.
+- [정정] DayColumn 떼기: `Dots`, `BlockSheet`(정보 시트), 스타일도 함께 옮김(R43 확인표 범위). `history`·`day` Stack.Screen은 `headerShown: false`(`app/_layout.tsx:115` 공용 머리 끔, K5 뒤로 줄).
+- [정정] 막대의 휴식: 뽀모도로 휴식·멈춤(`restSpans`)은 기록된 시간이라 옅음. 진함 = 집중(숫자와 같은 값, K8).
+- [질문] R44 평균·공부한 날의 분모(첫 기록 날 전), R45 `IN` 목록.
+
+### R44: 하루 평균·공부한 날의 분모에서 첫 기록 날 전 (CEO 5 D7 다시)
+Finding: OV-C1, INFORMATIONAL, confidence 8/10, 계획 "월간 11월 → 분모 27"(Eng 7 테스트) vs 디자인 K1 "첫 기록 날 전·미래 칸은 흐리고 누를 수 없다", reviewer: Claude 에이전트
+Plan baseline: CEO 5 D7 A "하루 평균 = 합계 ÷ 기간의 지난 날 수(오늘 포함·미래 제외)", '공부한 날 n/m'의 m도 같음.
+Runtime evidence: 미구현. 11/20에 깐 사람의 11월 통계 = '공부한 날 5/27', 평균은 깔기 전 19일까지 나눔(계산으로 확인).
+Comparison grid:
+| 선택 | 지금 | A | B |
+|---|---|---|---|
+| 분모 시작 | 기간 첫날 | max(기간 첫날, 첫 기록 날) | 기간 첫날(D7 그대로) |
+| 분모 끝 | 오늘(포함) | 오늘(포함) | 오늘(포함) |
+| 테스트 | 11월 → 27 | 첫 기록 11/20이면 11월 → 8, 첫 기록이 든 주는 그 날부터 | 11월 → 27 |
+Question D6: 하루 평균·'공부한 날 n/m'에 앱을 깔기 전 날도 셈까요. 권장 A.
+Header: 평균 분모
+Options:
+A) 첫 기록 날부터 (recommended) — 분모 = max(기간 첫날, 첫 기록 날) ~ 오늘
+B) 기간 첫날부터 (D7 그대로) — 분모 = 기간 첫날 ~ 오늘
+State: approved
+Actual answer: A (D6, 2026-11-27, 사용자)
+Accepted scope: `periodStats`의 하루 평균 분모와 '공부한 날 n/m'의 m = max(기간 첫날, firstRecordDay) ~ min(기간 끝, 오늘)의 날 수. 테스트: 첫 기록 11/20, 오늘 11/27 → 11월 분모 8, 11/17~23 주 분모 4.
+History: CEO 5 D7 A(2026-11-27) → 외부 검토(첫 기록 전 날이 분모에 듦)로 다시 엶 → A.
+
+### R45: `loadTimelineEntries`의 `IN (?, …)` 목록
+Finding: OV-C2, INFORMATIONAL, confidence 6/10(한도 미확인), `application/record/timeline.ts:255` `const pauses = await db.all<PauseRow>(\`SELECT * FROM pause WHERE entry_id IN (${marks})\`, ids);`, reviewer: Codex + Claude 에이전트
+Plan baseline: CEO 5·Eng 7 "멈춤·뽀모도로 묶기를 Map으로", `IN` 한도는 '쓰는 SQLite 버전에서 확인'으로 남김.
+Runtime evidence: 한 달 약 1,500개 변수 [estimated]. expo-sqlite 동봉 SQLite의 변수 한도는 확인 안 함(기본 32,766이면 안전, 옛 기본 999면 실패).
+Comparison grid:
+| 선택 | 지금 | A | B |
+|---|---|---|---|
+| 멈춤·뽀모도로 조회 | `IN (?, …)` id 목록 | 같은 범위 조건 하위 질의 `entry_id IN (SELECT id FROM entry WHERE deleted = 0 AND start_at < ? AND (end_at IS NULL OR end_at > ?))`, 변수 2개 | `IN` 목록 그대로, 구현 때 한도만 확인 |
+| Map 묶기 | 승인됨 | 같음 | 같음 |
+| 테스트 | timeline 기존 | 기존 그대로 + 2,000개 기록 한 번에 읽기 | 기존 그대로 |
+Question D7: 한 달치 기록을 읽을 때 멈춤·뽀모도로를 id 목록 대신 하위 질의로. 권장 A.
+Header: IN 목록
+Options:
+A) 하위 질의로 (recommended) — 같은 범위 조건 하위 질의('?' 2개), Map 변경과 함께
+B) id 목록 그대로, 한도만 확인
+State: approved
+Actual answer: A (D7, 2026-11-27, 사용자)
+Accepted scope: `loadTimelineEntries`(`record/timeline.ts:244`)의 pause·pomodoro 조회를 `entry_id IN (SELECT id FROM entry WHERE deleted = 0 AND start_at < ? AND (end_at IS NULL OR end_at > ?))`로, 결과는 entry_id → 목록 Map으로 묶음. 테스트: timeline 기존 그대로 통과 + 기록 2,000개(멈춤 포함) 한 번에 읽기. 시간표 확인표(R43)에 포함.
+History: -
+
+### Implementation Tasks (Eng 7)
+순서: ① → ② → ③ → ④ (①②는 동작이 그대로인 준비, Beck '바꾸기 쉽게 먼저')
+- [ ] **E7-1 (P1, human: ~2시간 / CC: ~15분)** — `record/timeline.ts` 조회를 하위 질의 + Map(R45), `record/timerHome.ts` `studyByItem` + `goals.ts` 이전(R42), 밤 색(T-D1). Verify: `npx jest`(timeline·goals 기존 + 새 표·2,000개)
+- [ ] **E7-2 (P1, human: ~3시간 / CC: ~20분)** — `components/timetable/DayColumn.tsx`로 열·`Dots`·`BlockSheet`·스타일 떼기, Timetable은 두 번 씀. Verify: R43 확인표 7가지(에뮬레이터)
+- [ ] **E7-3 (P1, human: ~4시간 / CC: ~30분)** — `record/history.ts`(`dayRows`·`periodStats`·`previousRecordDay`(R41 정정: end_at 기준)·`firstRecordDay`, 막대 K8 + 휴식 옅음, 분모 R44) + `record/history.test.ts`. `offersContinue`(R40) + 테스트. Verify: `npx jest`, `npx tsc --noEmit`
+- [ ] **E7-4 (P1, human: ~1일 / CC: ~1시간)** — `app/history.tsx`·`components/history/Calendar.tsx`·`app/day.tsx`(Pan 스와이프, 스크롤 유지), `app/_layout.tsx` Stack.Screen `headerShown: false`, Timetable 오른쪽 위 [지난 기록], RecordSheet 옛 칸(R40), 1분 갱신 범위, 화면 읽기 문구(T-D4). Verify: 테스트 계획 파일의 상호작용·경계 사례를 에뮬레이터(360×640·글자 1.3배 포함)
+
+### 결과 (Eng 7)
+- 결정: D1 Smaller, D2 R40 A(D12 그대로), D3 R41 A, D4 R42 A, D5 R43 A, D6 R44 A, D7 R45 A. 정정 2(본문) + 6(외부 검토), 반박 1.
+- NOT in scope: 화면 테스트 도구(R43 B), 여러 해 기록 측정(조회는 하위 질의·색인으로 충분, 필요하면 실기기에서), 서버·동기화(W2), E4·E5(CEO 5 나중에).
+- What already exists: `todayStudy`(기간 경계), `dayBounds`·`studySpans`·`restSpans`·`mergeSpans`·`msIn`, `loadTimelineEntries`, 색인 `entry_start`, pause·pomodoro 기본 키, D30·D32 실패·뼈대, `dayPrefix`(옛 날 앞말), RecordSheet 루트 Modal(새 화면 위에서 열림), gesture-handler.
+- 실패 지도: DB 읽기 실패 → 그 자리 한 줄 + 다시 시도(목록·통계·그날 각각), 더 읽기 실패 → 목록 끝 한 줄, 잘못된 date 파라미터 → 범위로 자름. 조용히 삼키는 곳 없음(`console.warn` + 화면 표시).
+- 테스트 계획 파일: `~/.gstack/projects/wonseokjee-LEFT30_APP/wsji9-refactor-architecture-eng-review-test-plan-20261127-163859.md`.
+- 현실 점검(Eng 7):
+REALITY: premise-table pass unverified=1 IN 한도는 R45 하위 질의로 무관해짐 application/record/timeline.ts:255
+REALITY: already-done pass 지난 기록 코드 커밋 없음, 문서 커밋뿐 docs/designs/left30-timer-modes.md:1
+REALITY: surface-check pass 새 CLI 없음, expo-router Stack screenOptions 확인 application/app/_layout.tsx:115
+REALITY: binding-decisions pass CEO 5·디자인 6 결정 유지, D7·D12는 질문으로 다시 엶 application/record/recordLogic.ts:43
+REALITY: numbers pass 1,500줄·1.8만 줄은 estimated(CEO 5 실측 기반), 타이머 하나 규칙 application/record/timerLogic.ts:79
+REALITY: deferred-asks pass 연결 이슈 없음, 사용자 요청 모두 포함 TODO.md:30
+REALITY: pr-count pass ship-policy 없음, 한 PR TODO.md:30
+
+
+## 잊은 세션 24시간 자동 정지 (2026-11-30, 폰 테스트 뒤 결정)
+
+폰 테스트에서 11/22에 일시정지한 TOEIC이 181시간째 이어져, 지난 기록 막대가 날마다 꽉 차고 홈 숫자가 화면을 넘었다. FORGOT B(3시간째 앱 열 때 묻기)는 진행 중 스톱워치만 묻고 [계속]이면 끝이 없었고, 일시정지는 CEO 4 D8(긴 휴식 알림 안 함)로 아무 처리도 없었다.
+
+| 경우 | 전 | 결정 |
+|---|---|---|
+| 일시정지 24시간 넘음 | 끝없이 휴식 | 앱을 열 때 일시정지한 시각에 끝(휴식은 기록에서 빠짐). 홈에 한 번 "TOEIC · 하루 넘게 일시정지해서 멈춘 11/22 13:05에 정지했어요 [확인]" |
+| 정한 끝 없는 세션(스톱워치) 집중 24시간 넘음 | 3시간째 질문 뒤 끝없음 | 앱을 열 때 집중이 24시간에 닿은 시각에 끝. 홈에 한 번 "… 24시간이 넘어 …에 자동으로 정지했어요. 끝난 시각을 고칠까요?" [그대로 두기] [끝 시각 고치기](시작 뒤 ~ 자동 끝 사이) |
+| 타이머·뽀모도로 | 정한 끝 규칙 | 그대로(정한 끝이 먼저) |
+
+- 사용자 답: 일시정지 "24시간 넘으면 자동 정지"(권장 3시간 대신), 공부 "24시간에 자동 정지"(권장 12시간 대신).
+- 코드: `record/timerLogic.ts` `settleTimer`·`activeReachAt`·`moveAutoStopEnd`, 알림 표시는 setting `timer_auto_stopped`. 화면은 `ForgotSheet`를 같이 쓴다.
+- 남는 위험: 앱을 열지 않으면 정리도 없다(정리는 앱 열 때). 그동안 30분 알림도 쉰다(CEO 4 D8 그대로).
+
+
 ## GSTACK REVIEW REPORT
 
 | Review | Trigger | Why | Runs | Status | Findings |
 |--------|---------|-----|------|--------|----------|
-| CEO Review | `/plan-ceo-review` | Scope & strategy | 4 | CLEAR (2026-11-25) | mode: SELECTIVE_EXPANSION, 결정 15(S1~S10, E1 더함, E2·E3 안 함), 0 critical gaps. 공부 시간·휴식·지금 집중 |
-| Outside Review | codex(gpt-6-astra) + Claude 에이전트 | Independent 2nd opinion | 7 | completed (2026-11-25) | CEO 4: Codex 7, Claude(native) 7(+1 낮음). 자정 → S9, 마지막 휴식 → S10, 나머지는 계산 규칙·남는 위험으로 |
-| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 5 | ISSUES OPEN (2026-11-24) | 5회(T19) 뒤 CEO 4가 계산·화면을 바꿈 → eng 확인 필요(focusMs 한 함수, 끝 뒤 pause, 합계 캐시) |
-| Design Review | `/plan-design-review` | UI/UX gaps | 5 | CLEAR (2026-11-26) | score: 4/10 → 8/10, 14 decisions(J1~J14, `left30-visual.md` 4.3f). J12: 책상 370 가운데, 캣타워 없음. J13·J14: 탭 위 네모 두 버튼, 시작 전 [정지] 꺼짐 |
+| CEO Review | `/plan-ceo-review` | Scope & strategy | 5 | CLEAR (2026-11-27) | CEO 5 날짜별 기록: SELECTIVE_EXPANSION, 결정 C1~C6·E1~E5(넣기 E1·E2·E3, 나중에 E4·E5), D1~D13, 범위 문서 검토 3회(6→8→9/10 PASS), 0 critical gaps. (CEO 4: 결정 15, 2026-11-25) |
+| Outside Review | codex + Claude 에이전트 | Independent 2nd opinion | 10 | completed (2026-11-27) | eng 7: Codex 3(계획·코드 발췌), Claude 8(코드 확인). 겹침 2(R41 end_at, IN 한도). 다시 물음 2(R44·R45), 정정 6, 반박 1. (CEO 5·디자인 6: 2026-11-27) |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 7 | CLEAR (2026-11-27) | eng 7(지난 기록): 7 issues(R40~R45 + 구조 D1), 0 critical gaps 남음(R43 회귀는 확인표로 해결). 결정 7, 정정 8, 반박 1. (eng 6: 2026-11-26) |
+| Design Review | `/plan-design-review` | UI/UX gaps | 6 | CLEAR (2026-11-27) | 디자인 리뷰 6(지난 기록): score: 4/10 → 8/10, 12 decisions(K1~K12, `left30-visual.md` 4.3g). (리뷰 5: 4→8, J1~J14) |
 | DX Review | `/plan-devex-review` | Developer experience gaps | 0 | — | — |
 
-- **OUTSIDE COVERAGE:** codex(gpt-6-astra), plan-review(CEO 4), completed, 7 findings. 첫 실행은 파일 읽기가 막혀 문서·코드를 프롬프트에 넣어 다시 돌림. Claude 에이전트(Plan)는 native, completed, 7 findings. 범위 문서 검토 2회(6/10 → 7/10, 지적 모두 처리).
-- **CROSS-MODEL:** 겹친 것은 끝 뒤 시간이 공부에 들어감, 자정 숫자 갈림, 분 반올림 차이. Claude만 정지 줄의 뽀모도로 휴식·1분마다 알림 다시 그림·마지막 뽀모도로 휴식·크로노미터 형식을, Codex만 시계 변경·합계 캐시·휴식 중 일시정지 계산·목표 휴식 줄(목표는 이제 공부만이라 해당 없음)을 짚었다.
-- **VERDICT:** CEO CLEARED. 디자인 리뷰 5 끝(2026-11-26, 결정 다 됨, J1~J14). 다음: eng 확인 → 구현. 구현 순서는 T7' → T16 → T15·T20 → (CEO 4 화면·계산) → T21 → T18 → T9.
+- **OUTSIDE COVERAGE:** codex(gpt-6.2-astra), plan-review(eng 6), completed, 6 findings. 파일 읽기가 막혀 계획·코드를 프롬프트에 넣음. Claude 에이전트(Plan)는 native, completed, 6 findings(저장소 직접 읽음).
+- **CROSS-MODEL:** 둘 다 짚은 것은 일시정지가 정한 끝을 넘을 때 휴식이 멈추고 ended가 켜짐. Codex만 자동 종료·연장 경쟁(R32), 끝 대기 중 알림 다시 만들기, 시간표 구간 종류, 지금 세션 root 거르기를, Claude만 Kotlin 버튼 글자(새 빌드), 정지 줄 캐시 경쟁, `Math.min(null)`, 알림 멈춤 기준을 짚었다.
+- **CEO 5 CROSS-MODEL:** 둘 다 '최대 길이' 아래 경계가 기록을 빠뜨릴 수 있다고 짚음. Codex만 이번 달 진행 중 반영·리팩터 순서를, Claude만 buildColumn 겹침(막대 이중 집계), 막대·숫자 불일치, 옛 칸 시트, E2·E3 범위를 짚었다.
+- **DESIGN 6 OUTSIDE COVERAGE:** codex, phase design, completed, 6 findings(계획 발췌를 프롬프트로). Claude 에이전트 native, completed, 10 findings(코드 확인). 둘 다 달력 누름 뜻·월간 막대·그날 머리·밤 대비·1.3배를 짚음.
+- **ENG 7 OUTSIDE COVERAGE:** codex, phase plan-review(eng 7), completed, 3 findings. Claude 에이전트 native, completed, 8 findings.
+- **ENG 7 CROSS-MODEL:** 둘 다 R41 `MAX(start_at)`의 자정 넘김 누락과 `IN` 변수 한도를 짚음. Codex만 타이머 겹침(반박: timerLogic.ts:79), Claude만 평균 분모(R44)·스와이프 방식·1분 갱신 범위·DayColumn 딸린 부품·공용 머리·막대 휴식을 짚음.
+- **VERDICT:** CEO 5 + DESIGN 6 + ENG 7 CLEARED — 구현 준비됨(E7-1 → E7-4). W1 실기기 확인은 그대로 대기.
 
 NO UNRESOLVED DECISIONS

@@ -8,6 +8,7 @@ import { extendTimer, readRunning, stopTimer, type Running } from '@/record/time
 import { afterTimerChange, getRuntime } from '@/runtime/appRuntime';
 import { useAppStore } from '@/store/appStore';
 import { MAX_SCALE, useSheet } from './sheetStyle';
+import { STUDY_NAME } from '@/db/types';
 
 /*
  * 타이머 끝 시트(옛 집중 블록 끝 시트 A안, timer-modes 타이머):
@@ -30,7 +31,7 @@ export default function TimerEndSheet({ entryId }: { entryId: string }) {
     readRunning(db)
       .then(async (run) => {
         if (!run || run.entry.id !== entryId || run.entry.how !== 'timer') return close();
-        setName((await getItem(db, run.entry.item_id))?.name ?? '집중');
+        setName((await getItem(db, run.entry.item_id))?.name ?? STUDY_NAME);
         setR(run);
       })
       .catch((e) => console.warn('timer sheet load failed', e));
@@ -80,7 +81,7 @@ export default function TimerEndSheet({ entryId }: { entryId: string }) {
           </TouchableOpacity>
           <TouchableOpacity
             style={sheet.secondary}
-            onPress={() => act(() => stopTimer(db, Date.now(), planned))}
+            onPress={() => act(() => stopTimer(db, Date.now(), planned, { entryId: r.entry.id, plannedEnd: planned }))}
             accessibilityLabel='여기서 끝'
           >
             <Text style={sheet.text} maxFontSizeMultiplier={MAX_SCALE}>

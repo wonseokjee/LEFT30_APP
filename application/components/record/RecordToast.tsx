@@ -2,9 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Text, TextInput } from '@/components/ui/Text';
 
-import { CATEGORY_LABEL } from '@/db/types';
 import { saveEntry, undoEntry } from '@/record/entries';
-import { withRo } from '@/record/recordLogic';
 import { getRuntime, rescheduleNow, syncNow } from '@/runtime/appRuntime';
 import { useAppStore } from '@/store/appStore';
 import { SAVE_FAILED_TEXT } from './texts';
@@ -14,7 +12,8 @@ const MAX_SCALE = 1.3;
 const VISIBLE_MS = 3000;
 const MEMO_MAX = 500;
 
-// 저장 후 3초 토스트: "업무로 기록 · 메모 추가 · 되돌리기". 메모는 여기서만 입력한다.
+// 저장 후 3초 토스트: "공부 기록 · 메모 추가 · 되돌리기", 놓친 시간은 "8칸 식사 기록 · 되돌리기"(H6·H12).
+// 메모는 여기서만 입력한다(한 칸 답만).
 // 닫힐 때 동기화한다. 그래서 되돌리기 전에 서버로 먼저 나가지 않는다.
 export default function RecordToast() {
   const styles = useStyles();
@@ -42,11 +41,13 @@ export default function RecordToast() {
   }, [lastSaved, editing, failed]);
 
   if (!lastSaved) return null;
-  const { slot, previous } = lastSaved;
+  const { saved, previous, label, memo: canMemo } = lastSaved;
+  const first = saved[0];
 
   const undo = async () => {
     try {
-      await undoEntry(getRuntime().db, slot, previous);
+      const db = getRuntime().db;
+      for (let i = 0; i < saved.length; i++) await undoEntry(db, saved[i], previous[i] ?? null);
     } catch (e) {
       console.warn('undo failed', e);
       setFailed(true);
@@ -59,13 +60,7 @@ export default function RecordToast() {
   const saveMemo = async () => {
     try {
       const note = memo.trim();
-      await saveEntry(getRuntime().db, [
-        {
-          ...slot,
-          note: note.length > 0 ? note : null,
-          client_updated_at: new Date().toISOString(),
-        },
-      ]);
+      await saveEntry(getRuntime().db, [{ ...first, note: note.length > 0 ? note : null, updated_at: Date.now() }]);
     } catch (e) {
       console.warn('memo save failed', e);
       setFailed(true);
@@ -105,19 +100,21 @@ export default function RecordToast() {
   return (
     <View style={styles.toast}>
       <Text style={[styles.text, failed && styles.failedText]} maxFontSizeMultiplier={MAX_SCALE}>
-        {failed ? SAVE_FAILED_TEXT : `${withRo(CATEGORY_LABEL[slot.category])} 기록`}
+        {failed ? SAVE_FAILED_TEXT : (lastSaved.text ?? `${label} 기록`)}
       </Text>
-      <TouchableOpacity
-        style={styles.action}
-        onPress={() => {
-          setMemo(slot.note ?? '');
-          setEditing(true);
-        }}
-      >
-        <Text style={styles.actionText} maxFontSizeMultiplier={MAX_SCALE}>
-          메모 추가
-        </Text>
-      </TouchableOpacity>
+      {canMemo && (
+        <TouchableOpacity
+          style={styles.action}
+          onPress={() => {
+            setMemo(first.note ?? '');
+            setEditing(true);
+          }}
+        >
+          <Text style={styles.actionText} maxFontSizeMultiplier={MAX_SCALE}>
+            메모 추가
+          </Text>
+        </TouchableOpacity>
+      )}
       <TouchableOpacity style={styles.action} onPress={undo}>
         <Text style={styles.actionText} maxFontSizeMultiplier={MAX_SCALE}>
           되돌리기

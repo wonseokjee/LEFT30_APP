@@ -5,9 +5,9 @@ import * as Notifications from 'expo-notifications';
 
 import { deviceTz } from '@/lib/localTime';
 import { lastEndedSlot } from '@/record/recordLogic';
-import { PING_CHANNEL } from '@/scheduler/expoNotifier';
+import { expoNotifier, PING_CHANNEL } from '@/scheduler/expoNotifier';
 import { rescheduleNow } from '@/runtime/appRuntime';
-import { continueCategoryId } from '@/scheduler/plan';
+import { CONTINUE_CATEGORY, continueLabel } from '@/scheduler/plan';
 import { makeStyles } from '@/theme/theme';
 
 // 개발 빌드(__DEV__)에서만 그린다. 실기기 확인용: 테스트 알림, 예약 개수·다음 알림 시각.
@@ -48,16 +48,17 @@ export default function DevTools() {
     setInfo('10초 뒤 테스트 알림 · 앱을 백그라운드로 보내고 기다려 주세요');
   };
 
-  // 알림 버튼 확인: 지금 묻는 칸의 30분 알림에 [그대로 계속 · 업무]. 누르면 그 칸이 비어 있을 때만 업무로 기록된다.
+  // 알림 버튼 확인: 지금 묻는 칸의 30분 알림에 [그대로 계속 · 일]. 누르면 그 칸이 비어 있을 때만 일로 기록된다.
   const testButton = async () => {
     const slotStart = lastEndedSlot(new Date(), deviceTz());
+    await expoNotifier.setContinueButton(continueLabel('일'));
     await Notifications.scheduleNotificationAsync({
       identifier: 'dev-continue',
       content: {
         title: 'LEFT30 (테스트)',
         body: '방금도 일하셨나요?',
-        categoryIdentifier: continueCategoryId('work'),
-        data: { kind: 'ping', slotStart, continue: 'work' },
+        categoryIdentifier: CONTINUE_CATEGORY,
+        data: { kind: 'ping', slotStart, item: 'work' },
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,

@@ -1,5 +1,3 @@
-import type { Category, SlotSource } from '@/db/types';
-import { CATEGORY_LABEL } from '@/db/types';
 import { localParts, MINUTE_MS, SLOT_MS } from '@/lib/localTime';
 
 /*
@@ -88,7 +86,7 @@ export function horizonDays(quiet: Quiet, budget = MAX_PINGS): number {
  */
 export type ScheduleBlock = {
   id: string;
-  category: Category;
+  name: string; // 블록 항목 이름(옛 블록은 메모)
   startAt: string; // UTC ISO
   endAt: string; // UTC ISO
 };
@@ -105,7 +103,7 @@ function hhmmAt(instant: number, tz: string): string {
 }
 
 export function blockEndBody(b: ScheduleBlock, tz: string): string {
-  return `${CATEGORY_LABEL[b.category]} ${hhmmAt(Date.parse(b.startAt), tz)}–${hhmmAt(Date.parse(b.endAt), tz)} 끝`;
+  return `${b.name} ${hhmmAt(Date.parse(b.startAt), tz)}–${hhmmAt(Date.parse(b.endAt), tz)} 끝`;
 }
 
 /*
@@ -124,12 +122,10 @@ export function capToQuiet(startAt: string, endAt: string, tz: string, quiet: Qu
   return endAt;
 }
 
-export type RecentSlot = { slot_start: string; category: Category; source: SlotSource };
-
 export type DesiredPing = {
   slotStart: string; // UTC ISO. 알림 id는 slot:<slotStart>
   fireAt: string; // 칸이 끝나는 시각
-  textKind: string; // 'default' | 'context:<category>'
+  textKind: string; // 'default' | 'context:<항목 id>|<이름>'(R19: 이름이 바뀌면 다시 건다)
 };
 
 // 진행 중 타이머(T3). [startAt, coverUntil] 안의 30분 알림은 쉬고(D2), 신호(뽀모도로 단계·타이머 끝)를 건다.
@@ -160,7 +156,6 @@ export function desiredSchedule(params: {
   now: Date;
   tz: string;
   quiet: Quiet;
-  recent: RecentSlot[];
   pause?: Pause | null;
   blocks?: ScheduleBlock[]; // 진행 중이거나 예정된 블록(planned·active)
   timer?: ScheduleTimer | null;
@@ -205,8 +200,7 @@ export function desiredSchedule(params: {
     });
   }
 
-  if (pings.length > 0) pings[0].textKind = contextKind(pings[0].slotStart, params.recent);
-
+  // 다음 칸 하나의 맥락 문구·버튼은 기록을 읽어야 해서 scheduler가 붙인다(contextKind).
   const expiry = pings.length > 0 ? Date.parse(pings[pings.length - 1].fireAt) - 24 * 60 * MINUTE_MS : 0;
   return {
     pings,
@@ -217,48 +211,42 @@ export function desiredSchedule(params: {
   };
 }
 
-// 맥락 문구는 다음 칸 하나에만 넣는다. 직전 60분 안의 answered·continued 칸 중 가장 최근 칸 기준.
-function contextKind(slotStart: string, recent: RecentSlot[]): string {
-  const start = Date.parse(slotStart);
-  const latest = recent
-    .filter((s) => s.source === 'answered' || s.source === 'continued')
-    .filter((s) => {
-      const t = Date.parse(s.slot_start);
-      return t >= start - 2 * SLOT_MS && t < start;
-    })
-    .sort((a, b) => Date.parse(b.slot_start) - Date.parse(a.slot_start))[0];
-  return latest ? `context:${latest.category}` : 'default';
+// 맥락 문구·버튼은 다음 칸 하나에만 넣는다. 후보는 기록 시트의 [그대로 계속]과 같다(record/entries.ts continueCandidate).
+export type ContextItem = { item_id: string; name: string };
+
+export function contextKind(c: ContextItem | null): string {
+  return c ? `context:${c.item_id}|${c.name}` : 'default';
 }
 
-// 맥락 문구. 기본 문구("하셨나요")와 같은 높임으로, 카테고리마다 자연스러운 문장을 따로 둔다.
-// "○○을 하셨나요" 틀은 수면·관계에서 어색해서 쓰지 않는다.
-const CONTEXT_BODY: Record<Category, string> = {
-  sleep: '방금도 주무셨나요?',
-  rest: '방금도 쉬셨나요?',
-  exercise: '방금도 운동하셨나요?',
-  relationship: '방금도 사람들과 시간을 보내셨나요?',
-  self_dev: '방금도 자기개발을 하셨나요?',
+export function parseContext(textKind: string): ContextItem | null {
+  if (!textKind.startsWith('context:')) return null;
+  const rest = textKind.slice('context:'.length);
+  const bar = rest.indexOf('|');
+  if (bar <= 0) return null;
+  return { item_id: rest.slice(0, bar), name: rest.slice(bar + 1) };
+}
+
+// 맥락 문구. 기본 문구("하셨나요")와 같은 높임. 기타와 사용자 항목은 기본 문구 + 버튼 이름(eng 4·5).
+const CONTEXT_BODY: Record<string, string> = {
   work: '방금도 일하셨나요?',
+  focus: '방금도 공부하셨나요?',
+  exercise: '방금도 운동하셨나요?',
+  meal: '방금도 식사하셨나요?',
+  move: '방금도 이동하셨나요?',
+  rest: '방금도 쉬셨나요?',
 };
 
 export function pingContent(textKind: string): { title: string; body: string } {
-  if (textKind.startsWith('context:')) {
-    const body = CONTEXT_BODY[textKind.slice('context:'.length) as Category];
-    if (body) return { title: 'LEFT30', body };
-  }
-  return { title: 'LEFT30', body: '지난 30분, 무엇을 하셨나요?' };
+  const c = parseContext(textKind);
+  const body = c ? CONTEXT_BODY[c.item_id] : undefined;
+  return { title: 'LEFT30', body: body ?? '지난 30분, 무엇을 하셨나요?' };
 }
 
-// 알림 버튼 [그대로 계속 · 카테고리](EXP-2). 맥락 문구가 붙는 다음 칸 하나에만 단다.
-// 맥락 = 직전 60분 안의 answered·continued 칸이라 기록 시트의 "그대로 계속" 후보와 같다.
+// 알림 버튼 [그대로 계속 · 항목](R19). 버튼 묶음은 'continue' 하나이고, 맥락 알림을 걸기 직전에 글자를 그 항목 이름으로 등록한다.
 export const CONTINUE_ACTION = 'continue';
-export function continueCategory(textKind: string): Category | null {
-  if (!textKind.startsWith('context:')) return null;
-  const c = textKind.slice('context:'.length) as Category;
-  return c in CONTEXT_BODY ? c : null;
-}
-export function continueCategoryId(category: Category): string {
-  return `continue_${category}`;
+export const CONTINUE_CATEGORY = 'continue';
+export function continueLabel(name: string): string {
+  return `그대로 계속 · ${name}`;
 }
 
 export const EXPIRY_CONTENT = {

@@ -3,31 +3,54 @@ import { Image, StyleSheet, TouchableOpacity, View, type LayoutChangeEvent } fro
 import { useFocusEffect } from 'expo-router';
 import { Text } from '@/components/ui/Text';
 import PlanVsActual from '@/components/home/PlanVsActual';
-import { labelLine, lastDigitShift, roomLayout, COLON_EM, DIGIT_EM, type RoomLayout } from '@/components/home/roomLayout';
-import { deviceTz } from '@/lib/localTime';
+import {
+  BUTTON_H,
+  BUTTON_SIDE,
+  COLON_EM,
+  DIGIT_EM,
+  labelLine,
+  lastDigitShift,
+  numWidth,
+  roomLayout,
+  type RoomLayout,
+} from '@/components/home/roomLayout';
+import { deviceTz, localParts } from '@/lib/localTime';
 import { getSetting } from '@/db/records';
+import { STUDY_NAME, type Db } from '@/db/types';
 import { getItem } from '@/record/items';
 import { HOME_BARS_KEY } from '@/record/planVsActual';
+import { dayBounds, loadTimelineEntries, msIn, studySpans } from '@/record/timeline';
 import {
   clockSpeech,
   clockText,
   forgotHours,
+  hmsText,
   homeDate,
   idleState,
+  isTimerStudy,
   nextPingSeconds,
+  phaseKey,
+  runningInput,
+  sessionStudy,
   STOP_LINE_MS,
   stopLine,
+  studyLine,
   timerView,
+  todayStudy,
   type IdleState,
+  type TodayStudy,
 } from '@/record/timerHome';
 import {
-  activeMs,
   cancelStop,
+  clearAutoStopped,
+  moveAutoStopEnd,
   pauseTimer,
   readAfterTimer,
+  readAutoStopped,
   readRunning,
   resumeTimer,
   stopTimer,
+  type AutoStopped,
   type Running,
   type Stopped,
 } from '@/record/timerLogic';
@@ -36,11 +59,10 @@ import { readPause, readQuiet } from '@/scheduler/scheduler';
 import { useAppStore } from '@/store/appStore';
 import { syncOngoing } from '@/notifications/ongoingTask';
 import { makeStyles, useTheme } from '@/theme/theme';
-import ForgotSheet from './ForgotSheet';
+import ForgotSheet, { when } from './ForgotSheet';
 import { MAX_SCALE } from './sheetStyle';
 import TimerStartSheet from './TimerStartSheet';
 
-const NUMBER_SCALE = 1.3; // D19 큰 숫자 1.3배 상한
 // 주아 글꼴 위 800 / 아래 200(1000 기준). 줄 높이 = 글자 크기면 숫자 아래 끝(기준선)은 위에서 0.8.
 const JUA_ASCENT = 0.8;
 const ROOM = { light: require('@/assets/room/room-light.jpg'), dark: require('@/assets/room/room-dark.jpg') };
@@ -55,16 +77,46 @@ const CAT_RATIO = { sit_watch: 1392 / 1130, loaf: 1545 / 1018, sleep: 1392 / 113
 // "계속"을 누른 세션은 앱이 살아 있는 동안 다시 묻지 않는다(D11).
 const forgotAsked = new Set<string>();
 
-type StopNote = { stopped: Stopped; text: string; pingsBack: boolean };
+// 24시간 자동 정지 알림(2026-11-30): 앱을 다시 열어 홈에 오면 한 번 보인다.
+type AutoNote = { s: AutoStopped; start: number; tz: string; name: string };
+
+async function loadAutoNote(db: Db): Promise<AutoNote | null> {
+  const s = await readAutoStopped(db);
+  if (!s) return null;
+  const e = await db.first<{ start_at: number; end_at: number | null; tz: string; item_id: string }>(
+    'SELECT start_at, end_at, tz, item_id FROM entry WHERE id = ? AND deleted = 0',
+    [s.entryId],
+  );
+  // 그사이 지워졌거나 끝이 바뀌었으면(다른 기기 등) 알릴 것이 없다.
+  if (!e || e.end_at !== s.endAt) {
+    await clearAutoStopped(db);
+    return null;
+  }
+  return { s, start: e.start_at, tz: e.tz, name: (await getItem(db, e.item_id))?.name ?? STUDY_NAME };
+}
+
+// 정지 뒤 5초 줄(J6): 1줄 "TOEIC 00:42:10 기록 · 정지 취소", 2줄 정지한 순간의 바닥 줄, 3줄 "30분 알림 다시 켬"
+type StopNote = { stopped: Stopped; text: string; study: { text: string; speech: string } | null; pingsBack: boolean };
 
 /*
- * 홈 = 고양이 방(visual 4.1·4.3c, 시안 room/home-desk.html). 방 그림이 화면 전체 배경이고,
- * 큰 숫자와 고양이는 책상 위, [시작]과 "오늘 지금까지"는 바닥 아래쪽(탭 위 20 기준).
- *   평소: 라벨 "다음 30분 기록 알림까지"(알림 꺼짐·방해금지면 그 라벨), 숫자 = 다음 알림까지, 고양이 앉아 봄(방해금지면 잠)
- *   진행 중: 라벨 "제목 · 방식", 숫자 = 타이머, 고양이 식빵, 바닥은 [일시정지] [정지]만(D6)
- *   일시정지: 숫자 흐리게 멈춤, 버튼 위에 "일시정지 중", [재개](강조) [정지]
- * [정지]는 확인 없이 바로 정지하고 5초 "집중 1시간 23분 기록함 · 정지 취소"(D8). 그 5초 동안은 "오늘 지금까지" 자리에
- * 보인다(버튼 위에 두면 책상 다리와 겹친다).
+ * 오늘 타이머 공부·휴식 캐시(CEO 4 S7 성능, eng 6 정정 4·6). DB는 앱을 열 때·타이머를 바꿀 때·현지 자정에만 읽고,
+ * 진행 중 세션은 1초마다 메모리에서 더한다. base는 진행 중 세션을 뺀 오늘 합이라 두 번 더하지 않는다.
+ */
+type Today = {
+  date: string;
+  day: [number, number];
+  base: TodayStudy;
+  runningId: string | null;
+  runningCounts: boolean; // 진행 중 세션이 타이머 공부인지(옛 자료의 다른 root는 넣지 않음)
+};
+
+/*
+ * 홈 = 고양이 방(visual 4.1·4.3c·4.3f, 시안 room/home-desk.html). 방 그림이 화면 전체 배경이고,
+ * 큰 숫자와 고양이는 책상 위, 줄 묶음과 네모 두 버튼은 바닥 아래쪽(J13).
+ *   평소:    라벨 "다음 30분 기록 알림까지", 숫자 = 다음 알림까지, [시작] [정지(꺼짐)](J14), 줄 = 오늘 지금까지 막대
+ *   진행 중: 라벨 CEO 4 표, 숫자 = 이번 집중(시:분:초), [일시정지] [정지], 줄 = "타이머 공부 … · 휴식 …"(J2)
+ *   휴식 중: 숫자 = 이번 휴식(같은 색, J4), [다시 집중할게요] [정지](J5)
+ * [정지]는 확인 없이 바로 정지하고 5초 정지 줄(J6). 그 동안은 막대 자리에 보인다.
  */
 export default function TimerHome({ showBars }: { showBars: boolean }) {
   const styles = useStyles();
@@ -72,14 +124,17 @@ export default function TimerHome({ showBars }: { showBars: boolean }) {
   const blockVersion = useAppStore((s) => s.blockVersion);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [running, setRunning] = useState<Running | null>(null);
-  const [name, setName] = useState('집중');
+  const [name, setName] = useState(STUDY_NAME);
   const [idle, setIdle] = useState<IdleState>({ label: '다음 30분 기록 알림까지', sleeping: false });
   const [now, setNow] = useState(() => Date.now());
   const [starting, setStarting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<StopNote | null>(null);
   const [forgot, setForgot] = useState<number | null>(null);
+  const [auto, setAuto] = useState<AutoNote | null>(null);
   const [barsOn, setBarsOn] = useState(true);
+  // null = 불러오는 중(그리지 않음, D32), 'failed' = 그 줄만 "불러오지 못했어요 · 다시 시도"(D30)
+  const [today, setToday] = useState<Today | 'failed' | null>(null);
   const endAsked = useRef<string | null>(null);
 
   const load = useCallback(() => {
@@ -90,13 +145,22 @@ export default function TimerHome({ showBars }: { showBars: boolean }) {
     readRunning(db)
       .then(async (r) => {
         setRunning(r);
+        loadToday(db, r)
+          .then(setToday)
+          .catch((e) => {
+            console.warn('today study load failed', e);
+            setToday('failed');
+          });
         if (!r) {
           setForgot(null);
+          loadAutoNote(db)
+            .then(setAuto)
+            .catch((e) => console.warn('auto stop note failed', e));
           const [quiet, pause] = await Promise.all([readQuiet(db), readPause(db)]);
           setIdle(idleState({ now: Date.now(), tz: deviceTz(), quiet, pause }));
           return;
         }
-        setName((await getItem(db, r.entry.item_id))?.name ?? '집중');
+        setName((await getItem(db, r.entry.item_id))?.name ?? STUDY_NAME);
         const h = forgotHours(r, Date.now());
         setForgot(h !== null && !forgotAsked.has(r.entry.id) ? h : null);
       })
@@ -106,12 +170,17 @@ export default function TimerHome({ showBars }: { showBars: boolean }) {
   useEffect(load, [load, blockVersion]);
   useFocusEffect(useCallback(load, [load]));
 
-  // 숫자는 1초마다. 평소 라벨(방해금지 시작·끝)은 30분 경계마다 다시 읽는다.
+  // 숫자는 1초마다. 평소 라벨(방해금지 시작·끝)은 30분 경계마다, 오늘 합계는 현지 자정에 다시 읽는다.
+  const dateRef = useRef(localParts(new Date(), deviceTz()).date);
   useEffect(() => {
     const tick = setInterval(() => {
       const n = Date.now();
       setNow(n);
-      if (Math.floor(n / 1000) % 1800 === 0) load();
+      const date = localParts(new Date(n), deviceTz()).date;
+      if (date !== dateRef.current) {
+        dateRef.current = date;
+        load();
+      } else if (Math.floor(n / 1000) % 1800 === 0) load();
     }, 1000);
     return () => clearInterval(tick);
   }, [load]);
@@ -132,11 +201,11 @@ export default function TimerHome({ showBars }: { showBars: boolean }) {
     void settleTimerNow().then(load);
   }, [running, view?.ended, view?.paused, load]);
 
-  // 뽀모도로 단계가 바뀌면(라벨이 바뀜) 고정 알림도 새 단계로 다시 그린다(T8).
-  const phaseKey = view && running?.entry.how === 'pomodoro' ? view.label : null;
+  // 뽀모도로 단계가 바뀌면 고정 알림도 새 단계로 다시 그린다(T8). 라벨의 "18분 남음"이 아니라 단계·바퀴로 본다(eng 6).
+  const stageKey = view && running?.entry.how === 'pomodoro' ? phaseKey(view) : null;
   useEffect(() => {
-    if (phaseKey) void syncOngoing(getRuntime().db);
-  }, [phaseKey]);
+    if (stageKey) void syncOngoing(getRuntime().db);
+  }, [stageKey]);
 
   // 버튼 잠금은 DB 쓰기 동안만. 알림 재계산(몇 초)은 기다리지 않는다: 기다리면 그사이 [정지 취소]가 막힌다.
   // 재계산은 겹치면 끝난 뒤 한 번 더 돌아(singleFlight) 마지막 상태로 맞춰진다.
@@ -154,15 +223,24 @@ export default function TimerHome({ showBars }: { showBars: boolean }) {
     }
   };
 
+  // 정지 줄은 정지한 뒤 DB를 한 번 읽어 한 식으로 만든다(캐시 + 방금 세션을 섞지 않음, 정정 6).
   const stopAt = async (at?: number) => {
     const r = running;
     if (!r) return;
     const db = getRuntime().db;
-    const stopped = await stopTimer(db, Date.now(), at);
+    const n = Date.now();
+    const stopped = await stopTimer(db, n, at);
     if (!stopped) return;
-    const closed = r.pauses.filter((p) => p.end_at !== null && p.start_at !== stopped.droppedPause);
-    const recorded = activeMs({ start_at: r.entry.start_at, end_at: stopped.endAt }, closed, stopped.endAt);
-    setNote({ stopped, text: stopLine(name, recorded), pingsBack: (await readAfterTimer(db)) === 'on' });
+    const ended = { ...runningInput(r), end_at: stopped.endAt, pauses: r.pauses.filter((p) => p.start_at !== stopped.droppedPause) };
+    const focusMs = msIn(studySpans(ended, n).focus);
+    let study: StopNote['study'] = null;
+    try {
+      const td = await loadToday(db, null);
+      study = studyLine(td.base, r.entry.start_at < td.day[0]);
+    } catch (e) {
+      console.warn('stop line total failed', e);
+    }
+    setNote({ stopped, text: stopLine(name, focusMs), study, pingsBack: (await readAfterTimer(db)) === 'on' });
   };
 
   const undoStop = (s: Stopped) =>
@@ -177,14 +255,21 @@ export default function TimerHome({ showBars }: { showBars: boolean }) {
   };
 
   const L = size ? roomLayout(size.w, size.h) : null;
-  const seconds = view ? view.seconds : nextPingSeconds(now, deviceTz());
+  const bigText = view ? hmsText(view.seconds) : clockText(nextPingSeconds(now, deviceTz()));
   const label = view ? view.label : idle.label;
-  const speech = view
-    ? view.paused
-      ? `${view.speech}, 일시정지 중`
-      : view.speech
-    : `${idle.label}, ${clockSpeech(seconds)}`;
-  const pose: keyof typeof CAT = view ? 'loaf' : idle.sleeping ? 'sleep' : 'sit_watch';
+  const speech = view ? view.speech : `${idle.label}, ${clockSpeech(nextPingSeconds(now, deviceTz()))}`;
+  const pose: keyof typeof CAT = view ? (view.resting ? 'sleep' : 'loaf') : idle.sleeping ? 'sleep' : 'sit_watch';
+
+  // 바닥 줄(J2): 오늘 합(진행 중 세션 뺀 것) + 진행 중 세션(메모리).
+  let line: { text: string; speech: string } | null = null;
+  if (running && today && today !== 'failed') {
+    let sum = today.base;
+    if (today.runningId === running.entry.id && today.runningCounts) {
+      const s = sessionStudy(runningInput(running), now, today.day);
+      sum = { focusMs: sum.focusMs + s.focusMs, restMs: sum.restMs + s.restMs };
+    }
+    line = studyLine(sum, running.entry.start_at < today.day[0]);
+  }
 
   return (
     <View style={styles.fill} onLayout={onLayout}>
@@ -195,13 +280,13 @@ export default function TimerHome({ showBars }: { showBars: boolean }) {
             {homeDate(now, deviceTz())}
           </Text>
           <Image source={DESK} style={[styles.abs, L.desk]} />
-          <BigNumber L={L} text={clockText(seconds)} label={label} dim={!!view?.paused} speech={speech} />
+          <BigNumber L={L} text={bigText} label={label} speech={speech} />
           <Image
             source={CAT[pose]}
             style={[
               styles.abs,
               {
-                right: L.cat.right,
+                left: L.cat.left,
                 height: pose === 'sleep' ? L.cat.sleepHeight : L.cat.height,
                 width: (pose === 'sleep' ? L.cat.sleepHeight : L.cat.height) * CAT_RATIO[pose],
                 top: L.surfaceY - (pose === 'sleep' ? L.cat.sleepHeight : L.cat.height) + 4 * L.k,
@@ -210,85 +295,148 @@ export default function TimerHome({ showBars }: { showBars: boolean }) {
             accessibilityIgnoresInvertColors
           />
 
-          {view && running ? (
-            <>
-              {view.paused && (
-                <Text style={[styles.floorNote, { top: L.buttonTop - 30 }]} maxFontSizeMultiplier={MAX_SCALE}>
-                  일시정지 중
-                </Text>
-              )}
-              <View style={[styles.buttons, { top: L.buttonTop }]}>
+          {/* 줄 묶음: 아래 끝 = 버튼 위 16, 위로 쌓인다(J13) */}
+          <View style={[styles.lines, { bottom: size!.h - L.linesBottom }]}>
+            {view && running ? (
+              today === 'failed' ? (
+                <TouchableOpacity onPress={load} accessibilityRole='button' accessibilityLabel='불러오지 못했어요, 다시 시도'>
+                  <Text style={styles.lineText} maxFontSizeMultiplier={MAX_SCALE}>
+                    불러오지 못했어요 · 다시 시도
+                  </Text>
+                </TouchableOpacity>
+              ) : (
+                line && (
+                  <Text style={styles.lineText} maxFontSizeMultiplier={MAX_SCALE} accessibilityLabel={line.speech}>
+                    {line.text}
+                  </Text>
+                )
+              )
+            ) : note ? (
+              <View accessibilityLiveRegion='polite'>
+                <View style={styles.noteRow}>
+                  <Text style={styles.lineText} maxFontSizeMultiplier={MAX_SCALE}>
+                    {note.text} ·{' '}
+                  </Text>
+                  <TouchableOpacity onPress={() => undoStop(note.stopped)} accessibilityLabel='정지 취소' hitSlop={12}>
+                    <Text style={[styles.lineText, styles.link]} maxFontSizeMultiplier={MAX_SCALE}>
+                      정지 취소
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                {note.study && (
+                  <Text style={styles.lineText} maxFontSizeMultiplier={MAX_SCALE} accessibilityLabel={note.study.speech}>
+                    {note.study.text}
+                  </Text>
+                )}
+                {note.pingsBack && (
+                  <Text style={styles.noteSmall} maxFontSizeMultiplier={MAX_SCALE}>
+                    30분 알림 다시 켬
+                  </Text>
+                )}
+              </View>
+            ) : (
+              showBars && barsOn && <PlanVsActual />
+            )}
+          </View>
+
+          {/* 네모 두 버튼: 자리는 늘 같고 왼쪽 말만 바뀐다(J13·J14) */}
+          <View style={[styles.buttons, { top: L.buttonTop }]}>
+            {view && running ? (
+              <>
                 {view.paused ? (
-                  <Btn fill label='재개' onPress={() => act(() => resumeTimer(getRuntime().db, Date.now()))} />
+                  <Btn fill label='다시 집중할게요' onPress={() => act(() => resumeTimer(getRuntime().db, Date.now()))} />
                 ) : (
                   <Btn fill label='일시정지' onPress={() => act(() => pauseTimer(getRuntime().db, Date.now()))} />
                 )}
                 <Btn label='정지' onPress={() => act(() => stopAt())} />
-              </View>
-              {forgot !== null && (
-                <ForgotSheet
-                  running={running}
-                  hours={forgot}
-                  onKeep={() => {
-                    forgotAsked.add(running.entry.id);
-                    setForgot(null);
-                  }}
-                  onStopAt={async (at) => {
-                    forgotAsked.add(running.entry.id);
-                    setForgot(null);
-                    await act(() => stopAt(at));
-                  }}
-                />
-              )}
-            </>
-          ) : (
-            <>
-              {note && (
-                <View style={[styles.note, { top: L.barsTop }]}>
-                  <Text style={styles.noteText} maxFontSizeMultiplier={MAX_SCALE} accessibilityLiveRegion='polite'>
-                    {note.text} ·{' '}
-                  </Text>
-                  <TouchableOpacity onPress={() => undoStop(note.stopped)} accessibilityLabel='정지 취소' hitSlop={12}>
-                    <Text style={[styles.noteText, styles.link]} maxFontSizeMultiplier={MAX_SCALE}>
-                      정지 취소
-                    </Text>
-                  </TouchableOpacity>
-                  {note.pingsBack && (
-                    <Text style={styles.noteSmall} maxFontSizeMultiplier={MAX_SCALE}>
-                      30분 알림 다시 켬
-                    </Text>
-                  )}
-                </View>
-              )}
-              <View style={[styles.buttons, { top: L.buttonTop }]}>
-                <Btn fill wide label='시작' a11y='타이머 시작' onPress={() => setStarting(true)} />
-              </View>
-              {showBars && barsOn && !note && (
-                <View style={[styles.bars, { top: L.barsTop }]}>
-                  <PlanVsActual />
-                </View>
-              )}
-              <TimerStartSheet visible={starting} onClose={() => setStarting(false)} />
-            </>
+              </>
+            ) : (
+              <>
+                <Btn fill label='시작' a11y='타이머 시작' onPress={() => setStarting(true)} />
+                <Btn label='정지' disabled onPress={() => undefined} />
+              </>
+            )}
+          </View>
+
+          {view && running && forgot !== null && (
+            <ForgotSheet
+              title={`${forgot}시간째 진행 중, 끝난 시각을 고칠까요?`}
+              start={running.entry.start_at}
+              tz={running.entry.tz}
+              keepLabel='계속'
+              saveLabel='이 시각에 정지'
+              onKeep={() => {
+                forgotAsked.add(running.entry.id);
+                setForgot(null);
+              }}
+              onStopAt={async (at) => {
+                forgotAsked.add(running.entry.id);
+                setForgot(null);
+                await act(() => stopAt(at));
+              }}
+            />
           )}
+          {!running && auto && !starting && (
+            <ForgotSheet
+              title={
+                auto.s.paused
+                  ? `${auto.name} · 하루 넘게 일시정지해서 멈춘 ${when(auto.s.endAt, auto.tz)}에 정지했어요`
+                  : `${auto.name} · 24시간이 넘어 ${when(auto.s.endAt, auto.tz)}에 자동으로 정지했어요. 끝난 시각을 고칠까요?`
+              }
+              start={auto.start}
+              tz={auto.tz}
+              maxAt={auto.s.endAt}
+              keepLabel={auto.s.paused ? '확인' : '그대로 두기'}
+              saveLabel='이 시각으로 고치기'
+              editable={!auto.s.paused}
+              onKeep={() => {
+                setAuto(null);
+                void clearAutoStopped(getRuntime().db).catch((e) => console.warn('auto stop clear failed', e));
+              }}
+              onStopAt={async (at) => {
+                await moveAutoStopEnd(getRuntime().db, auto.s, at, Date.now());
+                setAuto(null);
+                useAppStore.getState().bumpBlocks();
+              }}
+            />
+          )}
+          {!running && <TimerStartSheet visible={starting} onClose={() => setStarting(false)} />}
         </>
       )}
     </View>
   );
 }
 
+// 오늘 [0시, 다음 0시)의 타이머 공부·휴식. running이 있으면 그 세션은 뺀 합(화면이 메모리로 더함).
+async function loadToday(db: Db, r: Running | null): Promise<Today> {
+  const tz = deviceTz();
+  const nowMs = Date.now();
+  const date = localParts(new Date(nowMs), tz).date;
+  const day = dayBounds(date, tz);
+  const entries = await loadTimelineEntries(db, day[0], day[1]);
+  const mine = r ? entries.find((e) => e.id === r.entry.id) : undefined;
+  return {
+    date,
+    day,
+    base: todayStudy(entries, nowMs, day, r?.entry.id),
+    runningId: r?.entry.id ?? null,
+    runningCounts: mine ? isTimerStudy(mine) : false,
+  };
+}
+
 /*
- * 큰 숫자(G4·G5·G7): 자리마다 같은 폭 칸에 가운데 맞춤, 콜론도 고정 칸. 칸 아래 끝 = 책상 윗면.
+ * 큰 숫자(G4·G5·G7·J1·J7): 자리마다 같은 폭 칸에 가운데 맞춤, 콜론도 고정 칸. 칸 아래 끝 = 책상 윗면.
  * 끝 숫자만 칸 오른쪽으로 절반쯤 옮기고, 라벨은 고정선에 오른쪽 끝을 맞춰 매초 움직이지 않는다.
+ * 큰 숫자는 폰 글자 크기를 따르지 않는다(8칸이 1.3배면 화면 밖, J7). 휴식 중에도 같은 색(J4).
  */
-function BigNumber(p: { L: RoomLayout; text: string; label: string; dim: boolean; speech: string }) {
+function BigNumber(p: { L: RoomLayout; text: string; label: string; speech: string }) {
   const styles = useStyles();
   const { num } = p.L;
   const chars = [...p.text];
   const line = labelLine(p.text, num);
   return (
     <View
-      style={[styles.abs, { left: p.L.numLeft, top: p.L.surfaceY - JUA_ASCENT * num - 26 }]}
+      style={[styles.abs, { left: p.L.numRight - numWidth(p.text, num), top: p.L.surfaceY - JUA_ASCENT * num - 26 }]}
       accessible
       accessibilityLabel={p.speech}
     >
@@ -299,7 +447,7 @@ function BigNumber(p: { L: RoomLayout; text: string; label: string; dim: boolean
       >
         {p.label}
       </Text>
-      <View style={[styles.numRow, { marginTop: 26, height: num }, p.dim && styles.dim]}>
+      <View style={[styles.numRow, { marginTop: 26, height: num }]}>
         {chars.map((ch, i) => (
           <Text
             key={i}
@@ -313,7 +461,7 @@ function BigNumber(p: { L: RoomLayout; text: string; label: string; dim: boolean
                 transform: [{ translateX: i === chars.length - 1 ? lastDigitShift(ch, num) : 0 }],
               },
             ]}
-            maxFontSizeMultiplier={NUMBER_SCALE}
+            allowFontScaling={false}
           >
             {ch}
           </Text>
@@ -323,16 +471,19 @@ function BigNumber(p: { L: RoomLayout; text: string; label: string; dim: boolean
   );
 }
 
-function Btn(p: { label: string; onPress: () => void; fill?: boolean; wide?: boolean; a11y?: string }) {
+// 네모 버튼(J13): 가로를 반씩, 높이 52, 모서리 12, 글자 18. 꺼진 버튼은 같은 모양 38% 흐림(J14).
+function Btn(p: { label: string; onPress: () => void; fill?: boolean; disabled?: boolean; a11y?: string }) {
   const styles = useStyles();
   return (
     <TouchableOpacity
-      style={[styles.btn, p.wide ? styles.btnWide : styles.btnHalf, p.fill ? styles.btnFill : styles.btnLine]}
+      style={[styles.btn, p.fill ? styles.btnFill : styles.btnLine, p.disabled && styles.btnOff]}
       onPress={p.onPress}
+      disabled={p.disabled}
       accessibilityRole='button'
       accessibilityLabel={p.a11y ?? p.label}
+      accessibilityState={{ disabled: !!p.disabled }}
     >
-      <Text style={[styles.btnText, p.fill && styles.btnTextFill]} maxFontSizeMultiplier={MAX_SCALE}>
+      <Text style={[styles.btnText, p.fill && styles.btnTextFill]} maxFontSizeMultiplier={MAX_SCALE} numberOfLines={1}>
         {p.label}
       </Text>
     </TouchableOpacity>
@@ -347,27 +498,17 @@ const useStyles = makeStyles((t) =>
     label: { color: t.sub, fontSize: 14, lineHeight: 20 },
     numRow: { flexDirection: 'row', alignItems: 'flex-end' },
     num: { color: t.text, textAlign: 'center', includeFontPadding: false },
-    dim: { opacity: 0.45 },
-    floorNote: { position: 'absolute', left: 0, right: 0, textAlign: 'center', color: t.text, fontSize: 14 },
-    note: {
-      position: 'absolute',
-      left: 26,
-      right: 26,
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      alignItems: 'center',
-    },
-    noteText: { color: t.text, fontSize: 14, lineHeight: 20 },
-    noteSmall: { width: '100%', color: t.text, fontSize: 13, lineHeight: 18 },
+    lines: { position: 'absolute', left: 26, right: 26 },
+    lineText: { color: t.text, fontSize: 14, lineHeight: 20 },
+    noteRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
+    noteSmall: { color: t.text, fontSize: 13, lineHeight: 18 },
     link: { textDecorationLine: 'underline' },
-    buttons: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 21 },
-    btn: { height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-    btnWide: { width: 150 },
-    btnHalf: { width: 140 },
+    buttons: { position: 'absolute', left: BUTTON_SIDE, right: BUTTON_SIDE, flexDirection: 'row', gap: 10 },
+    btn: { flex: 1, height: BUTTON_H, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
     btnFill: { backgroundColor: t.acc },
     btnLine: { borderWidth: 1.5, borderColor: t.floorBorder },
-    btnText: { color: t.text, fontSize: 17 },
+    btnOff: { opacity: 0.38 },
+    btnText: { color: t.text, fontSize: 18 },
     btnTextFill: { color: t.onAcc },
-    bars: { position: 'absolute', left: 26, right: 26 },
   }),
 );

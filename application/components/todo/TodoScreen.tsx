@@ -4,33 +4,31 @@ import { Text } from '@/components/ui/Text';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useFocusEffect } from 'expo-router';
 
-import { CATEGORY_LABEL, type BlockRow, type SlotRow } from '@/db/types';
+import type { BlockRow } from '@/db/types';
+import type { Answer } from '@/record/entries';
 import { deviceTz, localParts, SLOT_MS } from '@/lib/localTime';
 import { conflictingSlots } from '@/record/blockLogic';
-import { CATEGORY_COLOR, textOn } from '@/record/categoryStyle';
 import { hhmm, withRo } from '@/record/recordLogic';
 import {
+  barFrom,
   barSpan,
   canCheck,
   checkBlock,
   defaultRange,
   deletePlanBlock,
-  hours,
   importYesterday,
   isChecked,
   planBlocksOn,
-  planRowsOn,
   restoreBlock,
-  totalsLine,
   undoCheck,
+  type NamedBlock,
   type CheckUndo,
-  type TotalLine,
 } from '@/record/todoLogic';
 import { afterBlockChange, getRuntime } from '@/runtime/appRuntime';
 import { useAppStore } from '@/store/appStore';
 import { SAVE_FAILED_TEXT } from '@/components/record/texts';
 import BlockEditSheet from './BlockEditSheet';
-import PlanTargetSheet from './PlanTargetSheet';
+import GoalSection from './GoalSection';
 import { makeStyles } from '@/theme/theme';
 
 const MAX_SCALE = 1.3;
@@ -42,8 +40,8 @@ type Toast = { text: string; undo?: () => Promise<void> };
 /*
  * Todo 탭(디자인 리뷰 DR-3·4·9·10).
  * 11월 12일 (수)
- * 목표 업무 6h (3h 정함) · 운동 1h ›         ← 누르면 총량 목표 시트
- * ▓▓▓        ▓▓▓|         ▓▓               ← 하루 막대 06–24, 흰 세로줄 = 지금
+ * 오늘 목표 / TOEIC 40m / 1h / + 목표       ← 목표 줄(T9, GoalSection)
+ * ▓▓▓        ▓▓▓|         ▓▓               ← 하루 막대 06–24(06시 전 계획이 있으면 00–24), 흰 세로줄 = 지금
  * ◉ 09:00–11:00 ● 업무 · 메일·회의           ← 체크됨(흐리게)
  * ○ 14:00–16:00 ● 업무 · 보고서 쓰기         ← 끝났으면 원을 눌러 체크, 줄을 누르면 수정, 왼쪽으로 밀면 지우기
  * + 추가
@@ -54,12 +52,11 @@ export default function TodoScreen() {
   const [now, setNow] = useState(() => new Date());
   const tz = deviceTz();
   const date = localParts(now, tz).date;
-  const [blocks, setBlocks] = useState<BlockRow[]>([]);
-  const [totals, setTotals] = useState<TotalLine[]>([]);
+  const [blocks, setBlocks] = useState<NamedBlock[]>([]);
+  const [goalVersion, setGoalVersion] = useState(0);
   const [hasYesterday, setHasYesterday] = useState(false);
-  const [edit, setEdit] = useState<{ block: BlockRow | null } | null>(null);
-  const [targets, setTargets] = useState(false);
-  const [conflict, setConflict] = useState<{ block: BlockRow; slots: SlotRow[] } | null>(null);
+  const [edit, setEdit] = useState<{ block: NamedBlock | null } | null>(null);
+  const [conflict, setConflict] = useState<{ block: NamedBlock; slots: (Answer & { name: string })[] } | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const busy = useRef(false);
 
@@ -72,7 +69,7 @@ export default function TodoScreen() {
     (async () => {
       const list = await planBlocksOn(db, day, tz);
       setBlocks(list);
-      setTotals(totalsLine(await planRowsOn(db, day), list));
+      setGoalVersion((v) => v + 1);
       if (list.length === 0) {
         const [y, m, d] = day.split('-').map(Number);
         const yesterday = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
@@ -117,7 +114,7 @@ export default function TodoScreen() {
     }
   };
 
-  const remove = (b: BlockRow) => {
+  const remove = (b: NamedBlock) => {
     setEdit(null);
     void run(async () => {
       const db = getRuntime().db;
@@ -126,16 +123,16 @@ export default function TodoScreen() {
     });
   };
 
-  const check = (b: BlockRow, overwrite: boolean) => {
+  const check = (b: NamedBlock, overwrite: boolean) => {
     setConflict(null);
     void run(async () => {
       const db = getRuntime().db;
       const undo: CheckUndo = await checkBlock(db, b, new Date(), overwrite);
-      return { text: `${withRo(CATEGORY_LABEL[b.category])} 기록`, undo: () => undoCheck(db, undo, new Date()) };
+      return { text: `${b.name} 기록`, undo: () => undoCheck(db, undo, new Date()) };
     });
   };
 
-  const onCircle = async (b: BlockRow) => {
+  const onCircle = async (b: NamedBlock) => {
     if (!canCheck(b, new Date())) return;
     try {
       const slots = await conflictingSlots(getRuntime().db, b);
@@ -156,23 +153,15 @@ export default function TodoScreen() {
 
   const range = (b: BlockRow) => `${hhmm(new Date(b.start_at), tz)}–${hhmm(new Date(b.end_at), tz)}`;
   const nowMin = localParts(now, tz).minuteOfDay;
+  // 06시 전 계획이 있으면 막대를 0시부터(barFrom).
+  const from = barFrom(blocks, date, tz);
   const [, month, day] = date.split('-').map(Number);
   const weekday = WEEKDAY[localParts(now, tz).weekday];
 
-  const totalsText =
-    totals.length === 0
-      ? '목표 정하기 ›'
-      : '목표 ' +
-        totals
-          .map((l) => `${CATEGORY_LABEL[l.category]} ${hours(l.target)}${l.planned > 0 ? ` (${hours(l.planned)} 정함)` : ''}`)
-          .join(' · ') +
-        ' ›';
-
-  const row = (b: BlockRow) => {
-    const color = CATEGORY_COLOR[b.category];
+  const row = (b: NamedBlock) => {
     const done = isChecked(b);
-    const ended = Date.parse(b.end_at) <= now.getTime();
-    const live = !ended && Date.parse(b.start_at) <= now.getTime();
+    const ended = b.end_at <= now.getTime();
+    const live = !ended && b.start_at <= now.getTime();
     const status = done ? '체크됨' : ended ? '끝남, 두 번 눌러 체크' : live ? '진행 중' : '예정';
     return (
       <Swipeable
@@ -193,19 +182,18 @@ export default function TodoScreen() {
             onPress={() => onCircle(b)}
             accessibilityRole='checkbox'
             accessibilityState={{ checked: done, disabled: !done && !ended }}
-            accessibilityLabel={`${range(b)} ${CATEGORY_LABEL[b.category]}, ${status}`}
+            accessibilityLabel={`${range(b)} ${b.name}, ${status}`}
           >
-            <View style={[styles.check, done && { backgroundColor: color, borderColor: color }]}>
-              {done && <Text style={{ color: textOn(color), fontSize: 14 }}>✓</Text>}
+            <View style={[styles.check, done && styles.checkOn]}>
+              {done && <Text style={styles.checkMark}>✓</Text>}
             </View>
           </TouchableOpacity>
           <TouchableOpacity style={styles.body} onPress={() => setEdit({ block: b })} accessibilityLabel={`${range(b)} 수정`}>
             <Text style={[styles.time, done && styles.dim]} maxFontSizeMultiplier={MAX_SCALE}>
               {range(b)}
             </Text>
-            <View style={[styles.dot, { backgroundColor: color }]} />
             <Text style={[styles.title, done && styles.dim]} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
-              {CATEGORY_LABEL[b.category]}
+              {b.name}
               {b.title ? ` · ${b.title}` : ''}
             </Text>
           </TouchableOpacity>
@@ -219,11 +207,7 @@ export default function TodoScreen() {
       <Text style={styles.date} maxFontSizeMultiplier={MAX_SCALE}>
         {month}월 {day}일 ({weekday})
       </Text>
-      <TouchableOpacity style={styles.totals} onPress={() => setTargets(true)}>
-        <Text style={styles.totalsText} maxFontSizeMultiplier={MAX_SCALE}>
-          {totalsText}
-        </Text>
-      </TouchableOpacity>
+      <GoalSection date={date} version={goalVersion} onToast={setToast} />
 
       {failed ? (
         // 읽기 실패(D30): 그 자리에 한 줄 + [다시 시도]
@@ -265,22 +249,22 @@ export default function TodoScreen() {
             accessibilityLabel={`오늘 계획 ${blocks.length}개, 지금 ${Math.floor(nowMin / 60)}시 ${nowMin % 60}분`}
           >
             {blocks.map((b) => {
-              const span = barSpan(b, date, tz);
+              const span = barSpan(b, date, tz, from);
               if (!span) return null;
               return (
                 <View
                   key={b.id}
                   style={[
                     styles.barBlock,
-                    { left: `${span.left * 100}%`, width: `${span.width * 100}%`, backgroundColor: CATEGORY_COLOR[b.category] },
+                    { left: `${span.left * 100}%`, width: `${span.width * 100}%`, },
                   ]}
                 />
               );
             })}
-            {nowMin >= 6 * 60 && <View style={[styles.nowLine, { left: `${((nowMin - 360) / 1080) * 100}%` }]} />}
+            {nowMin >= from && <View style={[styles.nowLine, { left: `${((nowMin - from) / (1440 - from)) * 100}%` }]} />}
           </View>
           <View style={styles.barLabels} importantForAccessibility='no-hide-descendants'>
-            {['06', '12', '18', '24'].map((t) => (
+            {(from === 0 ? ['00', '06', '12', '18', '24'] : ['06', '12', '18', '24']).map((t) => (
               <Text key={t} style={styles.barLabel} maxFontSizeMultiplier={MAX_SCALE}>
                 {t}
               </Text>
@@ -307,15 +291,6 @@ export default function TodoScreen() {
           void afterBlockChange().then(load);
         }}
         onDelete={remove}
-      />
-      <PlanTargetSheet
-        visible={targets}
-        date={date}
-        onClose={() => setTargets(false)}
-        onSaved={() => {
-          setTargets(false);
-          load();
-        }}
       />
       {conflict && <ConflictSheet {...conflict} tz={tz} onPick={(o) => check(conflict.block, o)} onClose={() => setConflict(null)} />}
 
@@ -359,14 +334,14 @@ function ConflictSheet({
   onPick,
   onClose,
 }: {
-  block: BlockRow;
-  slots: SlotRow[];
+  block: NamedBlock;
+  slots: (Answer & { name: string })[];
   tz: string;
   onPick: (overwrite: boolean) => void;
   onClose: () => void;
 }) {
   const styles = useStyles();
-  const label = CATEGORY_LABEL[block.category];
+  const label = block.name;
   const first = slots[0];
   const firstRange = `${hhmm(new Date(first.slot_start), tz)}–${hhmm(new Date(Date.parse(first.slot_start) + SLOT_MS), tz)}`;
   const more = slots.length > 1 ? ` 외 ${slots.length - 1}칸이` : '이';
@@ -380,7 +355,7 @@ function ConflictSheet({
           </Text>
           <Text style={styles.sheetBody} maxFontSizeMultiplier={MAX_SCALE}>
             {firstRange}
-            {more} 이미 {withRo(CATEGORY_LABEL[first.category])} 기록돼 있어요
+            {more} 이미 {withRo(first.name)} 기록돼 있어요
           </Text>
           <TouchableOpacity style={styles.sheetBtn} onPress={() => onPick(true)}>
             <Text style={styles.sheetBtnText} maxFontSizeMultiplier={MAX_SCALE}>
@@ -401,15 +376,16 @@ function ConflictSheet({
 const useStyles = makeStyles((t) => StyleSheet.create({
   container: { flex: 1, backgroundColor: t.wall, paddingHorizontal: 16, paddingTop: 16 },
   date: { color: t.text, fontSize: 18 },
-  totals: { minHeight: 44, justifyContent: 'center', marginBottom: 8 },
   totalsText: { color: t.sub, fontSize: 14 },
   bar: { height: 12, backgroundColor: t.cell, borderRadius: 2, marginTop: 8, marginBottom: 6 },
-  barBlock: { position: 'absolute', top: 0, bottom: 0 },
+  barBlock: { position: 'absolute', top: 0, bottom: 0, backgroundColor: t.acc },
   nowLine: { position: 'absolute', top: -4, bottom: -4, width: 2, backgroundColor: t.text },
   barLabels: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 },
   barLabel: { color: t.sub, fontSize: 13 },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 52, backgroundColor: t.wall },
   checkHit: { width: 48, height: 52, justifyContent: 'center' },
+  checkOn: { backgroundColor: t.acc, borderColor: t.acc },
+  checkMark: { color: t.onAcc, fontSize: 14 },
   check: {
     width: 24,
     height: 24,

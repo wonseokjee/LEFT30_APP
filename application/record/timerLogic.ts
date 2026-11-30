@@ -113,6 +113,8 @@ export async function pauseTimer(db: Db, now: number): Promise<boolean> {
   return db.transaction(async (tx) => {
     const r = await readRunning(tx);
     if (!r || openPause(r)) return false;
+    // 정한 끝이 지난 세션(끝 시트를 기다리는 중)은 멈추지 않는다(eng 6 정정 1).
+    if (r.entry.planned_end_at !== null && now >= r.entry.planned_end_at) return false;
     await tx.run('INSERT INTO pause (entry_id, start_at, end_at) VALUES (?, ?, NULL)', [r.entry.id, now]);
     await tx.run('UPDATE entry SET updated_at = ? WHERE id = ?', [now, r.entry.id]);
     return true;
@@ -146,20 +148,27 @@ export type Stopped = {
  * 정지. 일시정지 중이면 멈춘 시각에 끝낸다(멈춘 꼬리를 남기지 않음). 뽀모도로는 마지막 바퀴 끝을 넘지 않는다.
  * at을 주면 그 시각에 끝낸다(타이머 끝 시트 [여기서 끝]은 정한 끝 시각).
  */
-export async function stopTimer(db: Db, now: number, at?: number): Promise<Stopped | null> {
-  return db.transaction(async (tx) => {
-    const r = await readRunning(tx);
-    if (!r) return null;
-    const open = openPause(r);
-    let end = open ? open.start_at : (at ?? now);
-    if (r.entry.how === 'pomodoro' && r.entry.planned_end_at !== null) end = Math.min(end, r.entry.planned_end_at);
-    end = Math.max(end, r.entry.start_at);
-    if (open) await tx.run('DELETE FROM pause WHERE entry_id = ? AND start_at = ?', [r.entry.id, open.start_at]);
-    await tx.run('UPDATE entry SET end_at = ?, updated_at = ? WHERE id = ?', [end, now, r.entry.id]);
-    const prevPings = await getSetting<unknown>(tx, PAUSE_KEY);
-    await applyAfterTimer(tx);
-    return { entryId: r.entry.id, endAt: end, droppedPause: open ? open.start_at : null, prevPings };
-  });
+// 정지할 세션의 기대값(eng 6 R32). 트랜잭션 안에서 읽은 세션의 id·정한 끝이 다르면 아무것도 하지 않는다.
+export type StopExpect = { entryId: string; plannedEnd: number | null };
+
+export async function stopTimer(db: Db, now: number, at?: number, expect?: StopExpect): Promise<Stopped | null> {
+  return db.transaction((tx) => stopIn(tx, now, at, expect));
+}
+
+// 트랜잭션 안에서 정지(알림 답 저장이 정한 끝이 지난 세션을 먼저 끝낼 때 같은 트랜잭션에서 부른다, eng 4 R24).
+export async function stopIn(tx: Db, now: number, at?: number, expect?: StopExpect): Promise<Stopped | null> {
+  const r = await readRunning(tx);
+  if (!r) return null;
+  if (expect && (r.entry.id !== expect.entryId || r.entry.planned_end_at !== expect.plannedEnd)) return null;
+  const open = openPause(r);
+  let end = open ? open.start_at : (at ?? now);
+  if (r.entry.how === 'pomodoro' && r.entry.planned_end_at !== null) end = Math.min(end, r.entry.planned_end_at);
+  end = Math.max(end, r.entry.start_at);
+  if (open) await tx.run('DELETE FROM pause WHERE entry_id = ? AND start_at = ?', [r.entry.id, open.start_at]);
+  await tx.run('UPDATE entry SET end_at = ?, updated_at = ? WHERE id = ?', [end, now, r.entry.id]);
+  const prevPings = await getSetting<unknown>(tx, PAUSE_KEY);
+  await applyAfterTimer(tx);
+  return { entryId: r.entry.id, endAt: end, droppedPause: open ? open.start_at : null, prevPings };
 }
 
 // 정지 뒤 30분 알림 설정을 적용한다. 'on'은 할 일이 없다(진행 중 세션이 없어지면 스케줄러가 다시 건다).
@@ -180,11 +189,21 @@ export async function cancelStop(db: Db, s: Stopped, now: number): Promise<boole
   });
 }
 
-// 타이머 끝 시트 [30분 더]. 이미 지난 끝이면 지금부터 센다.
+/*
+ * 타이머 끝 시트 [30분 더]. 이미 지난 끝이면 지금부터 센다.
+ * 정한 끝 ~ 누른 때는 닫힌 멈춤으로 남겨 집중에서 빼고 휴식으로 센다(eng 6 R31). 큰 숫자가 뛰지 않는다.
+ */
 export async function extendTimer(db: Db, now: number, minutes = 30): Promise<boolean> {
   return db.transaction(async (tx) => {
     const r = await readRunning(tx);
     if (!r || r.entry.how !== 'timer' || r.entry.planned_end_at === null) return false;
+    if (now > r.entry.planned_end_at && !openPause(r)) {
+      await tx.run('INSERT INTO pause (entry_id, start_at, end_at) VALUES (?, ?, ?)', [
+        r.entry.id,
+        r.entry.planned_end_at,
+        now,
+      ]);
+    }
     const base = Math.max(r.entry.planned_end_at, now);
     await tx.run('UPDATE entry SET planned_end_at = ?, updated_at = ? WHERE id = ?', [
       base + minutes * MINUTE_MS,
@@ -196,19 +215,90 @@ export async function extendTimer(db: Db, now: number, minutes = 30): Promise<bo
 }
 
 /*
+ * 잊은 세션 자동 정지(2026-11-30 결정). 24시간을 넘기면 앱을 열 때 끝낸다.
+ *   일시정지 24시간 넘음 → 일시정지한 시각에 끝(휴식은 기록에서 빠짐)
+ *   집중 24시간 넘음(정한 끝 없는 세션) → 집중이 24시간에 닿은 시각에 끝, 다음 홈에서 끝 시각을 고칠 수 있게 남긴다
+ */
+export const AUTO_STOP_MS = 24 * 60 * MINUTE_MS;
+export const AUTO_STOP_KEY = 'timer_auto_stopped';
+export type AutoStopped = { entryId: string; endAt: number; paused: boolean };
+
+// 집중(멈춘 구간 뺀 시간)이 target에 닿는 시각. 닫힌 멈춤만 건너뛴다.
+export function activeReachAt(entry: Pick<EntryRow, 'start_at'>, pauses: PauseRow[], target: number): number {
+  let t = entry.start_at;
+  let left = target;
+  const closed = pauses.filter((p) => p.end_at !== null).sort((a, b) => a.start_at - b.start_at);
+  for (const p of closed) {
+    const s = Math.max(p.start_at, t);
+    if (s - t >= left) break;
+    left -= s - t;
+    t = Math.max(t, p.end_at as number);
+  }
+  return t + left;
+}
+
+async function autoStop(db: Db, r: Running, now: number, at: number | undefined, paused: boolean): Promise<boolean> {
+  const expect = { entryId: r.entry.id, plannedEnd: r.entry.planned_end_at };
+  const stopped = await db.transaction(async (tx) => {
+    const s = await stopIn(tx, now, at, expect);
+    if (!s) return null;
+    // 끝 뒤에 남은 멈춤은 지운다(끝 = 집중 24시간 시각).
+    await tx.run('DELETE FROM pause WHERE entry_id = ? AND start_at >= ?', [s.entryId, s.endAt]);
+    await setSetting(tx, AUTO_STOP_KEY, { entryId: s.entryId, endAt: s.endAt, paused } satisfies AutoStopped);
+    return s;
+  });
+  return stopped !== null;
+}
+
+export async function readAutoStopped(db: Db): Promise<AutoStopped | null> {
+  return getSetting<AutoStopped>(db, AUTO_STOP_KEY);
+}
+
+export async function clearAutoStopped(db: Db): Promise<void> {
+  await setSetting(db, AUTO_STOP_KEY, null);
+}
+
+// 자동 정지한 세션의 끝을 앞당긴다(시작 뒤 ~ 자동 끝 사이만). 고친 뒤 알림 표시는 지운다.
+export async function moveAutoStopEnd(db: Db, s: AutoStopped, at: number, now: number): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const e = await tx.first<{ start_at: number; end_at: number | null }>('SELECT start_at, end_at FROM entry WHERE id = ? AND deleted = 0', [
+      s.entryId,
+    ]);
+    if (!e || e.end_at !== s.endAt) return false;
+    const end = Math.min(Math.max(at, e.start_at + MINUTE_MS), s.endAt);
+    await tx.run('UPDATE entry SET end_at = ?, updated_at = ? WHERE id = ?', [end, now, s.entryId]);
+    await tx.run('DELETE FROM pause WHERE entry_id = ? AND start_at >= ?', [s.entryId, end]);
+    await tx.run('UPDATE pause SET end_at = ? WHERE entry_id = ? AND end_at > ?', [end, s.entryId, end]);
+    await setSetting(tx, AUTO_STOP_KEY, null);
+    return true;
+  });
+}
+
+/*
  * 앱을 열 때·포그라운드로 올 때. 시간이 지난 세션을 정리한다.
+ * - 잊은 세션: 위 자동 정지.
  * - 뽀모도로: 마지막 바퀴가 끝났으면 그 시각에 끝낸다.
  * - 타이머: 정한 끝 시각이 지났으면 끝 시트를 띄우고(endSheet), 30분이 더 지나도록 답이 없으면 정한 끝 시각에 끝낸다.
- * 일시정지 중인 세션은 건드리지 않는다.
+ * 일시정지 중인 세션은 24시간 전에는 건드리지 않는다.
  */
 export async function settleTimer(db: Db, now: number): Promise<{ endSheet: string | null; ended: boolean }> {
   const r = await readRunning(db);
-  if (!r || openPause(r) || r.entry.planned_end_at === null) return { endSheet: null, ended: false };
+  if (!r) return { endSheet: null, ended: false };
+  const open = openPause(r);
+  if (open) {
+    if (now - open.start_at < AUTO_STOP_MS) return { endSheet: null, ended: false };
+    return { endSheet: null, ended: await autoStop(db, r, now, undefined, true) };
+  }
+  if (r.entry.planned_end_at === null) {
+    if (activeMs(r.entry, r.pauses, now) < AUTO_STOP_MS) return { endSheet: null, ended: false };
+    return { endSheet: null, ended: await autoStop(db, r, now, activeReachAt(r.entry, r.pauses, AUTO_STOP_MS), false) };
+  }
   const planned = r.entry.planned_end_at;
   if (now < planned) return { endSheet: null, ended: false };
   if (r.entry.how === 'pomodoro' || now >= planned + TIMER_ANSWER_MS) {
-    await stopTimer(db, now, planned);
-    return { endSheet: null, ended: true };
+    // 그사이 [30분 더]나 새 세션이 커밋됐으면 끝내지 않는다(R32).
+    const stopped = await stopTimer(db, now, planned, { entryId: r.entry.id, plannedEnd: planned });
+    return { endSheet: null, ended: stopped !== null };
   }
   return { endSheet: r.entry.id, ended: false };
 }

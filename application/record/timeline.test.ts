@@ -3,8 +3,18 @@ import { migrate } from '@/db/migrate';
 import { MIGRATIONS } from '@/db/schema';
 import type { BlockRow } from '@/db/types';
 import { saveEntry } from './entries';
-import { buildPva } from './planVsActual';
-import { activeMinutesIn, blockAt, buildColumn, dayBounds, loadTimelineEntries, type TimelineEntry } from './timeline';
+import {
+  activeMinutesIn,
+  blockAt,
+  buildColumn,
+  dayBounds,
+  loadTimelineEntries,
+  msIn,
+  restSpans,
+  studySpans,
+  type StudyInput,
+  type TimelineEntry,
+} from './timeline';
 import { pauseTimer, resumeTimer, startTimer, stopTimer } from './timerLogic';
 
 const SEOUL = 'Asia/Seoul';
@@ -23,7 +33,7 @@ const NOW = k('20:00');
 let n = 0;
 function entry(extra: Partial<TimelineEntry> & Pick<TimelineEntry, 'start_at' | 'end_at'>): TimelineEntry {
   n += 1;
-  return { id: `e${n}`, name: '집중', item_id: 'focus', root_id: 'focus', how: 'answered', pauses: [], pomodoro: null, ...extra };
+  return { id: `e${n}`, name: '집중', item_id: 'focus', root_id: 'focus', how: 'answered', planned_end_at: null, pauses: [], pomodoro: null, ...extra };
 }
 const col = (entries: TimelineEntry[], plans?: { start: number; end: number; label: string }[]) =>
   buildColumn({ day: DAY, tz: SEOUL, now: NOW, entries, plans });
@@ -137,30 +147,6 @@ describe('(T4) 계획 대비 실제 분 단위', () => {
     expect(entries.map((e) => activeMinutesIn(e, DAY, NOW))).toEqual([30, 47, 20]);
   });
 
-  it('옛 업무·자기개발 계획은 집중 줄로 합치고, 차이가 가장 큰 줄을 숫자 두 개로', () => {
-    const pva = buildPva(
-      [
-        entry({ start_at: k('09:00'), end_at: k('10:00') }),
-        entry({ start_at: k('18:00'), end_at: k('18:30'), item_id: 'exercise', root_id: 'exercise', name: '운동' }),
-      ],
-      [
-        { category: 'work', target_minutes: 120 },
-        { category: 'self_dev', target_minutes: 60 },
-      ],
-      [{ category: 'exercise', start_at: new Date(k('19:00')).toISOString(), end_at: new Date(k('20:00')).toISOString() } as BlockRow],
-      DAY,
-      NOW,
-    );
-    expect(pva.rows).toEqual([
-      { item: 'focus', name: '집중', target: 180, actual: 60 },
-      { item: 'exercise', name: '운동', target: 60, actual: 30 },
-    ]);
-    expect(pva.line).toBe('오늘 집중 1h · 계획 3h');
-  });
-
-  it('계획도 기록도 없으면 empty', () => {
-    expect(buildPva([], [], [], DAY, NOW)).toEqual({ state: 'empty', rows: [], line: null });
-  });
 });
 
 describe('DB에서 읽기', () => {
@@ -169,7 +155,7 @@ describe('DB에서 읽기', () => {
     await migrate(db, MIGRATIONS);
     const iso = (t: number) => new Date(t).toISOString();
     await saveEntry(db, [
-      { slot_start: iso(k('09:00')), tz: SEOUL, category: 'exercise', note: null, source: 'answered', answered_at: iso(k('09:31')), client_updated_at: iso(k('09:31')) },
+      { slot_start: iso(k('09:00')), tz: SEOUL, item_id: 'exercise', note: null, source: 'answered', updated_at: k('09:31') },
     ]);
     await startTimer(db, { kind: 'stopwatch', itemId: 'focus', now: k('10:00'), tz: SEOUL });
     await pauseTimer(db, k('10:10'));
@@ -178,7 +164,7 @@ describe('DB에서 읽기', () => {
     const rows = await loadTimelineEntries(db, DAY[0], DAY[1]);
     expect(rows.map((r) => [r.name, r.how, r.pauses.length])).toEqual([
       ['운동', 'answered', 0],
-      ['집중', 'stopwatch', 1],
+      ['공부', 'stopwatch', 1],
     ]);
     const c = buildColumn({ day: DAY, tz: SEOUL, now: NOW, entries: rows });
     expect(c.blocks.map((b) => [b.from - 9 * 60, b.to - 9 * 60])).toEqual([
@@ -186,5 +172,85 @@ describe('DB에서 읽기', () => {
       [60, 70],
       [80, 100],
     ]);
+  });
+});
+
+describe('DB에서 많이 읽기(eng 7 R45)', () => {
+  it('한 번에 기록 2,000개를 읽어도 멈춤·뽀모도로가 제 기록에 붙는다(id 목록 대신 하위 질의)', async () => {
+    const db = openNodeDb();
+    await migrate(db, MIGRATIONS);
+    const start = k('00:00', '2026-10-01');
+    await db.transaction(async (tx) => {
+      for (let i = 0; i < 2000; i++) {
+        const s0 = start + i * 30 * MIN;
+        const kind = i % 2 === 0 ? 'stopwatch' : 'pomodoro';
+        await tx.run(
+          `INSERT INTO entry (id, item_id, how, start_at, end_at, planned_end_at, tz, note, deleted, updated_at)
+           VALUES (?, 'focus', ?, ?, ?, NULL, ?, NULL, 0, ?)`,
+          [`e${i}`, kind, s0, s0 + 25 * MIN, SEOUL, s0],
+        );
+        if (kind === 'stopwatch') await tx.run('INSERT INTO pause (entry_id, start_at, end_at) VALUES (?, ?, ?)', [`e${i}`, s0 + MIN, s0 + 2 * MIN]);
+        else await tx.run('INSERT INTO pomodoro (entry_id, focus_min, break_min, rounds) VALUES (?, 20, 5, 1)', [`e${i}`]);
+      }
+    });
+    const rows = await loadTimelineEntries(db, start, start + 2000 * 30 * MIN);
+    expect(rows).toHaveLength(2000);
+    expect(rows.every((r) => (r.how === 'stopwatch' ? r.pauses.length === 1 && r.pauses[0].start_at === r.start_at + MIN && !r.pomodoro : r.pauses.length === 0 && r.pomodoro?.focus_min === 20))).toBe(true);
+  });
+});
+
+describe('studySpans: 집중·휴식 구간(eng 6 R30)', () => {
+  const M = 60_000;
+  const t = (hhmm: string) => k(hhmm);
+  const min = (ms: number) => ms / M;
+  const base: Omit<StudyInput, 'start_at'> = { end_at: null, planned_end_at: null, pauses: [], pomodoro: null };
+  const pomo = { focus_min: 25, break_min: 5, rounds: 2 };
+
+  it('스톱워치: 집중 = 멈춤 뺀 시간, 휴식 = 멈춤. 정한 끝이 없어도 0이 되지 않는다(정정 7)', () => {
+    const sp = studySpans({ ...base, start_at: t('09:00'), end_at: t('10:00'), pauses: [{ start_at: t('09:20'), end_at: t('09:30') }] }, NOW);
+    expect(min(msIn(sp.focus))).toBe(50);
+    expect(min(msIn(restSpans(sp, true)))).toBe(10);
+  });
+
+  it('뽀모도로 2바퀴 완주: 집중 50분, 휴식 합은 마지막 휴식을 뺀 5분(S10), 휴식 구간은 둘 다 남는다(시간표)', () => {
+    const sp = studySpans({ ...base, start_at: t('09:00'), end_at: t('10:00'), planned_end_at: t('10:00'), pomodoro: pomo }, NOW);
+    expect(min(msIn(sp.focus))).toBe(50);
+    expect(sp.breaks.map(([a, b]) => min(b - a))).toEqual([5, 5]);
+    expect(min(msIn(restSpans(sp, true)))).toBe(5);
+    expect(min(msIn(restSpans(sp, false)))).toBe(10);
+  });
+
+  it('뽀모도로 휴식 중 멈춤은 두 번 세지 않는다', () => {
+    // 09:25 휴식 시작, 09:27~09:37 멈춤 → 휴식 단계는 09:40에 끝나고 09:40부터 집중
+    const sp = studySpans(
+      { ...base, start_at: t('09:00'), planned_end_at: t('10:10'), pomodoro: pomo, pauses: [{ start_at: t('09:27'), end_at: t('09:37') }] },
+      t('09:45'),
+    );
+    expect(min(msIn(sp.focus))).toBe(30);
+    expect(min(msIn(restSpans(sp, false)))).toBe(15);
+  });
+
+  it('정한 끝 전에 멈추고 정한 끝을 넘겨도 휴식은 지금까지 자란다(정정 1)', () => {
+    const sp = studySpans(
+      { ...base, start_at: t('10:00'), planned_end_at: t('11:00'), pauses: [{ start_at: t('10:50'), end_at: null }] },
+      t('11:10'),
+    );
+    expect(sp.end).toBe(t('11:10'));
+    expect(min(msIn(sp.focus))).toBe(50);
+    expect(min(msIn(restSpans(sp, false)))).toBe(20);
+  });
+
+  it('끝 시트를 기다리는 타이머는 정한 끝에서 멈춘다', () => {
+    const sp = studySpans({ ...base, start_at: t('10:00'), planned_end_at: t('11:00') }, t('11:12'));
+    expect(sp.end).toBe(t('11:00'));
+    expect(min(msIn(sp.focus))).toBe(60);
+  });
+
+  it('자정을 넘긴 뽀모도로는 하루로 잘라 센다(R12·S9)', () => {
+    const start = Date.UTC(2026, 9, 21, 23 - 9, 40);
+    const sp = studySpans({ ...base, start_at: start, planned_end_at: start + 60 * M, pomodoro: pomo }, start + 30 * M);
+    const midnight = Date.UTC(2026, 9, 22, 0 - 9, 0);
+    expect(min(msIn(sp.focus, [midnight, midnight + 24 * 60 * M]))).toBe(5); // 00:00~00:05 집중
+    expect(min(msIn(sp.focus))).toBe(25);
   });
 });

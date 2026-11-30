@@ -5,7 +5,10 @@ import { getSetting, setSetting } from '@/db/records';
 import { PAUSE_KEY } from '@/scheduler/plan';
 import {
   activeMs,
+  activeReachAt,
   AFTER_TIMER_KEY,
+  moveAutoStopEnd,
+  readAutoStopped,
   cancelStop,
   coverUntil,
   extendTimer,
@@ -20,6 +23,7 @@ import {
   TIMER_ANSWER_MS,
   type PomodoroCfg,
 } from './timerLogic';
+import { msIn, restSpans, studySpans } from './timeline';
 
 const MIN = 60_000;
 const T0 = Date.parse('2026-11-20T01:00:00.000Z'); // 10:00 KST
@@ -194,10 +198,111 @@ describe('앱을 열 때 정리', () => {
     expect((await readRunning(db))!.entry.planned_end_at).toBe(at(63));
   });
 
-  it('일시정지 중인 세션은 정리하지 않는다', async () => {
+  it('일시정지 중인 세션은 24시간 전에는 정리하지 않는다', async () => {
     const db = await setup();
     await startTimer(db, { kind: 'timer', itemId: 'focus', now: at(0), tz, minutes: 30 });
     await pauseTimer(db, at(5));
     expect(await settleTimer(db, at(300))).toEqual({ endSheet: null, ended: false });
+  });
+});
+
+describe('잊은 세션 24시간 자동 정지(2026-11-30)', () => {
+  const H = 60;
+
+  it('일시정지가 24시간을 넘으면 일시정지한 시각에 끝내고, 휴식은 남기지 않는다', async () => {
+    const db = await setup();
+    const { running } = await startTimer(db, { kind: 'stopwatch', itemId: 'focus', now: at(0), tz });
+    await pauseTimer(db, at(52));
+    expect(await settleTimer(db, at(52 + 24 * H - 1))).toEqual({ endSheet: null, ended: false });
+    expect(await settleTimer(db, at(52 + 24 * H))).toEqual({ endSheet: null, ended: true });
+    expect(await readRunning(db)).toBeNull();
+    expect(await db.first('SELECT end_at FROM entry')).toEqual({ end_at: at(52) });
+    expect(await db.all('SELECT * FROM pause')).toEqual([]);
+    expect(await readAutoStopped(db)).toEqual({ entryId: running.entry.id, endAt: at(52), paused: true });
+  });
+
+  it('스톱워치 집중이 24시간을 넘으면 집중 24시간이 된 시각에 끝낸다(닫힌 멈춤은 건너뜀)', async () => {
+    const db = await setup();
+    await startTimer(db, { kind: 'stopwatch', itemId: 'focus', now: at(0), tz });
+    await pauseTimer(db, at(60));
+    await resumeTimer(db, at(90));
+    expect(await settleTimer(db, at(24 * H + 29))).toEqual({ endSheet: null, ended: false });
+    expect(await settleTimer(db, at(40 * H))).toEqual({ endSheet: null, ended: true });
+    const e = await db.first<{ start_at: number; end_at: number }>('SELECT start_at, end_at FROM entry');
+    expect(e!.end_at).toBe(at(24 * H + 30));
+    expect(activeMs(e!, [{ entry_id: 'x', start_at: at(60), end_at: at(90) }], at(40 * H))).toBe(24 * H * MIN);
+    expect((await readAutoStopped(db))?.paused).toBe(false);
+  });
+
+  it('activeReachAt: 멈춤이 없으면 시작 + 목표, 목표 뒤 멈춤은 무시', () => {
+    expect(activeReachAt({ start_at: at(0) }, [], 10 * MIN)).toBe(at(10));
+    const pauses = [
+      { entry_id: 'x', start_at: at(5), end_at: at(8) },
+      { entry_id: 'x', start_at: at(30), end_at: at(40) },
+    ];
+    expect(activeReachAt({ start_at: at(0) }, pauses, 10 * MIN)).toBe(at(13));
+  });
+
+  it('자동 정지한 끝을 앞당긴다: 시작 뒤 ~ 자동 끝 사이로만, 고치면 표시는 지운다', async () => {
+    const db = await setup();
+    await startTimer(db, { kind: 'stopwatch', itemId: 'focus', now: at(0), tz });
+    await settleTimer(db, at(30 * H));
+    const s = (await readAutoStopped(db))!;
+    expect(await moveAutoStopEnd(db, s, at(3 * H), at(30 * H))).toBe(true);
+    expect(await db.first('SELECT end_at FROM entry')).toEqual({ end_at: at(3 * H) });
+    expect(await readAutoStopped(db)).toBeNull();
+    // 이미 고쳤으면(끝이 달라졌으면) 다시 고치지 않는다
+    expect(await moveAutoStopEnd(db, s, at(2 * H), at(30 * H))).toBe(false);
+  });
+
+  it('정한 끝이 있는 타이머·뽀모도로는 원래 정리 규칙을 따른다', async () => {
+    const db = await setup();
+    await startTimer(db, { kind: 'timer', itemId: 'focus', now: at(0), tz, minutes: 30 });
+    expect(await settleTimer(db, at(30 * H))).toEqual({ endSheet: null, ended: true });
+    expect(await db.first('SELECT end_at FROM entry')).toEqual({ end_at: at(30) });
+    expect(await readAutoStopped(db)).toBeNull();
+  });
+});
+
+describe('eng 6: 늦은 연장·끝 뒤 일시정지·정지 확인', () => {
+  const toRow = (r: NonNullable<Awaited<ReturnType<typeof readRunning>>>) => ({ ...r.entry, pauses: r.pauses, pomodoro: r.pomodoro });
+
+  it('(R31) 끝난 뒤 늦게 [30분 더]: 그 사이는 닫힌 멈춤, 집중은 정한 끝 값에서 이어지고 휴식에 들어간다', async () => {
+    const db = await setup();
+    await startTimer(db, { kind: 'timer', itemId: 'focus', now: at(0), tz, minutes: 60 });
+    await extendTimer(db, at(70));
+    const r = (await readRunning(db))!;
+    expect(r.pauses).toEqual([{ entry_id: r.entry.id, start_at: at(60), end_at: at(70) }]);
+    expect(r.entry.planned_end_at).toBe(at(100));
+    const sp = studySpans(toRow(r), at(70));
+    expect(msIn(sp.focus)).toBe(60 * MIN);
+    expect(msIn(restSpans(sp, false))).toBe(10 * MIN);
+  });
+
+  it('(R31) 끝 전에 [30분 더]는 멈춤을 넣지 않는다', async () => {
+    const db = await setup();
+    await startTimer(db, { kind: 'timer', itemId: 'focus', now: at(0), tz, minutes: 60 });
+    await extendTimer(db, at(50));
+    expect((await readRunning(db))!.pauses).toEqual([]);
+  });
+
+  it('(정정 1) 정한 끝이 지난 뒤 [일시정지]는 거절한다', async () => {
+    const db = await setup();
+    await startTimer(db, { kind: 'timer', itemId: 'focus', now: at(0), tz, minutes: 30 });
+    expect(await pauseTimer(db, at(31))).toBe(false);
+    expect(await pauseTimer(db, at(29))).toBe(true);
+  });
+
+  it('(R32) 연장이 먼저 커밋되면 옛 끝으로 정리하지 않고, 다른 세션도 닫지 않는다', async () => {
+    const db = await setup();
+    await startTimer(db, { kind: 'timer', itemId: 'focus', now: at(0), tz, minutes: 30 });
+    const old = (await readRunning(db))!;
+    await extendTimer(db, at(55));
+    expect(await stopTimer(db, at(61), at(30), { entryId: old.entry.id, plannedEnd: at(30) })).toBeNull();
+    expect((await readRunning(db))!.entry.end_at).toBeNull();
+    await stopTimer(db, at(62));
+    await startTimer(db, { kind: 'stopwatch', itemId: 'focus', now: at(63), tz });
+    expect(await stopTimer(db, at(64), at(30), { entryId: old.entry.id, plannedEnd: at(85) })).toBeNull();
+    expect((await readRunning(db))!.entry.how).toBe('stopwatch');
   });
 });

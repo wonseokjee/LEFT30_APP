@@ -1,15 +1,25 @@
-import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { Text, TextInput } from '@/components/ui/Text';
 
 import { SAVE_FAILED_TEXT } from '@/components/record/texts';
-import { TIMER_HOWS, type TimerKind } from '@/db/types';
+import { STUDY_ITEM, STUDY_NAME, TIMER_HOWS, type TimerKind } from '@/db/types';
 import { deviceTz, MINUTE_MS } from '@/lib/localTime';
-import { textOn } from '@/record/categoryStyle';
 import { findOrCreateItem, getItem, ITEM_NAME_MAX, recentItems, type ItemChip } from '@/record/items';
 import { hhmm } from '@/record/recordLogic';
 import {
   clamp,
+  DEFAULT_PREFS,
   durationText,
   KIND_HINT,
   KIND_LABEL,
@@ -29,38 +39,37 @@ import { afterTimerChange, getRuntime } from '@/runtime/appRuntime';
 import { MAX_SCALE, useSheet } from './sheetStyle';
 import { makeStyles, useTheme } from '@/theme/theme';
 
-const FOCUS = 'focus'; // 시작 시트의 카테고리는 늘 집중(CEO 리뷰 2)
-
 /*
- * 시작 시트(D38, visual 4.3c):
- *   [스톱워치 | 뽀모도로 | 타이머]      ← 지난번 방식
- *   멈출 때까지 셉니다
- *   무엇에 집중할까요
- *   (TOEIC RC) (수학) [+ 새 항목]       ← 지난번 항목, 비워도 됨
- *   뽀모도로: (25/5) (40/10) (50/10)  − 4바퀴 +
- *   타이머:   − 1시간 · 16:30까지 +
- *   [시작]
+ * 타이머 시작 시트(visual 4.3e H2·H7·H8·H9·H10·H11, T21). 타이머는 늘 공부(H2).
+ *   [스톱워치 | 뽀모도로 | 타이머]          ← 지난번 방식(맨 위)
+ *   25분 집중 + 5분 휴식                     ← 방식 설명
+ *   (25/5)(40/10)(50/10)  − 4바퀴 +          ← 뽀모도로 구간 / 타이머는 − 1시간 · 16:30까지 +
+ *   공부
+ *   (TOEIC)(수학)(+ 새 항목)  → 가로 한 줄   ← 공부 아래 내 항목, 지난번 칩이 골라짐(맨 앞), 다시 누르면 풀림
+ *   [ 시작 ]                                 ← 강조 채움은 이것 하나(H9), 늘 보임(H11)
+ * 고른 칸·칩·프리셋 = 칸 채움 + 본문색 2dp 테두리(H9). 안 고른 것 = 칸 채움 + 1dp 테두리(H10).
+ * 새 항목을 치는 중에 [시작]을 누르면 그 이름을 먼저 항목으로 만들고(같은 이름이면 그 항목) 그것으로 시작(H8).
+ * 못 불러오면 기본값(스톱워치·공부)으로 열고 칩 자리에 "불러오지 못했어요 · 다시 시도"(H7).
  */
 export default function TimerStartSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const sheet = useSheet();
   const styles = useStyles();
   const t = useTheme();
-  const [prefs, setPrefs] = useState<TimerPrefs | null>(null);
+  const { height } = useWindowDimensions();
+  const [prefs, setPrefs] = useState<TimerPrefs>(DEFAULT_PREFS);
   const [chips, setChips] = useState<ItemChip[]>([]);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
-    if (!visible) return;
-    setFailed(false);
-    setAdding(false);
-    setDraft('');
+  const load = useCallback(() => {
+    setLoadFailed(false);
     const db = getRuntime().db;
     (async () => {
       const p = await readTimerPrefs(db);
-      const recent = await recentItems(db, FOCUS, Date.now());
+      const recent = await recentItems(db, STUDY_ITEM, Date.now());
       // 지난번 항목이 최근 칩에 없으면(30일 지남) 앞에 붙이고, 지워졌으면 비운다.
       if (p.itemId && !recent.some((c) => c.id === p.itemId)) {
         const it = await getItem(db, p.itemId);
@@ -71,18 +80,27 @@ export default function TimerStartSheet({ visible, onClose }: { visible: boolean
       setPrefs(p);
     })().catch((e) => {
       console.warn('start sheet load failed', e);
-      setPrefs(null);
-      setFailed(true);
+      setPrefs(DEFAULT_PREFS);
+      setChips([]);
+      setLoadFailed(true);
     });
-  }, [visible]);
+  }, []);
+
+  useEffect(() => {
+    if (!visible) return;
+    setFailed(false);
+    setAdding(false);
+    setDraft('');
+    load();
+  }, [visible, load]);
 
   if (!visible) return null;
-  const set = (patch: Partial<TimerPrefs>) => setPrefs((p) => (p ? { ...p, ...patch } : p));
+  const set = (patch: Partial<TimerPrefs>) => setPrefs((p) => ({ ...p, ...patch }));
 
   const addItem = async () => {
     if (!draft.trim()) return setAdding(false);
     try {
-      const it = await findOrCreateItem(getRuntime().db, FOCUS, draft, Date.now());
+      const it = await findOrCreateItem(getRuntime().db, STUDY_ITEM, draft, Date.now());
       setChips((cs) => [it, ...cs.filter((c) => c.id !== it.id)]);
       set({ itemId: it.id });
       setAdding(false);
@@ -94,19 +112,23 @@ export default function TimerStartSheet({ visible, onClose }: { visible: boolean
   };
 
   const start = async () => {
-    if (!prefs || saving) return;
+    if (saving) return;
     setSaving(true);
     try {
       const db = getRuntime().db;
+      let itemId = prefs.itemId;
+      // H8: 치는 중인 이름이 있으면 그 항목을 먼저 만들고 그것으로 시작한다.
+      if (adding && draft.trim()) itemId = (await findOrCreateItem(db, STUDY_ITEM, draft, Date.now())).id;
+      const next = { ...prefs, itemId };
       await startTimer(db, {
-        kind: prefs.kind,
-        itemId: prefs.itemId ?? FOCUS,
+        kind: next.kind,
+        itemId: itemId ?? STUDY_ITEM,
         now: Date.now(),
         tz: deviceTz(),
-        minutes: prefs.kind === 'timer' ? prefs.minutes : undefined,
-        pomodoro: prefs.kind === 'pomodoro' ? prefs.pomodoro : undefined,
+        minutes: next.kind === 'timer' ? next.minutes : undefined,
+        pomodoro: next.kind === 'pomodoro' ? next.pomodoro : undefined,
       });
-      await saveTimerPrefs(db, prefs);
+      await saveTimerPrefs(db, next);
       setFailed(false);
       onClose();
       await afterTimerChange();
@@ -118,33 +140,35 @@ export default function TimerStartSheet({ visible, onClose }: { visible: boolean
     }
   };
 
-  const hint = prefs ? (prefs.kind === 'pomodoro' ? pomodoroHint(prefs.pomodoro) : KIND_HINT[prefs.kind]) : '';
+  const hint = prefs.kind === 'pomodoro' ? pomodoroHint(prefs.pomodoro) : KIND_HINT[prefs.kind];
   const tz = deviceTz();
+  // 고른 칩이 맨 앞(H11)
+  const ordered = [...chips].sort((a, b) => Number(b.id === prefs.itemId) - Number(a.id === prefs.itemId));
 
   return (
     <Modal visible transparent animationType='slide' onRequestClose={onClose}>
-      <Pressable style={sheet.overlay} onPress={onClose}>
-        <Pressable style={sheet.body} onPress={() => undefined}>
-          <View style={sheet.handle} />
-          {failed && (
-            <Text style={sheet.error} maxFontSizeMultiplier={MAX_SCALE}>
-              {SAVE_FAILED_TEXT}
-            </Text>
-          )}
-          {prefs && (
-            <>
+      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <Pressable style={sheet.overlay} onPress={onClose}>
+          <Pressable style={[sheet.body, { maxHeight: height * 0.9 }]} onPress={() => undefined}>
+            <View style={sheet.handle} />
+            {failed && (
+              <Text style={sheet.error} maxFontSizeMultiplier={MAX_SCALE}>
+                {SAVE_FAILED_TEXT}
+              </Text>
+            )}
+            <ScrollView style={styles.middle} contentContainerStyle={styles.middleInner} keyboardShouldPersistTaps='handled'>
               <View style={styles.segment} accessibilityRole='tablist'>
                 {TIMER_HOWS.map((k: TimerKind) => {
                   const on = prefs.kind === k;
                   return (
                     <TouchableOpacity
                       key={k}
-                      style={[styles.segCell, on && styles.segOn]}
+                      style={[styles.segCell, on ? styles.picked : styles.unpicked]}
                       onPress={() => set({ kind: k })}
                       accessibilityRole='tab'
                       accessibilityState={{ selected: on }}
                     >
-                      <Text style={[sheet.text, on && { color: t.onAcc }]} maxFontSizeMultiplier={MAX_SCALE}>
+                      <Text style={sheet.text} maxFontSizeMultiplier={MAX_SCALE}>
                         {KIND_LABEL[k]}
                       </Text>
                     </TouchableOpacity>
@@ -155,38 +179,9 @@ export default function TimerStartSheet({ visible, onClose }: { visible: boolean
                 {hint}
               </Text>
 
-              <Text style={sheet.header} maxFontSizeMultiplier={MAX_SCALE}>
-                무엇에 집중할까요
-              </Text>
-              <View style={styles.chips}>
-                {chips.map((c) => {
-                  const on = prefs.itemId === c.id;
-                  return (
-                    <Chip key={c.id} on={on} onPress={() => set({ itemId: on ? null : c.id })} label={c.name} />
-                  );
-                })}
-                {adding ? (
-                  <TextInput
-                    style={styles.input}
-                    value={draft}
-                    onChangeText={setDraft}
-                    maxLength={ITEM_NAME_MAX}
-                    autoFocus
-                    placeholder='새 항목'
-                    placeholderTextColor={t.sub}
-                    returnKeyType='done'
-                    onBlur={addItem}
-                    maxFontSizeMultiplier={MAX_SCALE}
-                    accessibilityLabel='새 항목 이름'
-                  />
-                ) : (
-                  <Chip on={false} onPress={() => setAdding(true)} label='+ 새 항목' />
-                )}
-              </View>
-
               {prefs.kind === 'pomodoro' && (
                 <>
-                  <View style={styles.chips}>
+                  <View style={styles.row}>
                     {POMODORO_PRESETS.map((p) => {
                       const on = p.focus_min === prefs.pomodoro.focus_min && p.break_min === prefs.pomodoro.break_min;
                       return (
@@ -221,15 +216,56 @@ export default function TimerStartSheet({ visible, onClose }: { visible: boolean
                 />
               )}
 
-              <TouchableOpacity style={sheet.primary} onPress={start} accessibilityLabel={`${KIND_LABEL[prefs.kind]} 시작`}>
-                <Text style={sheet.primaryText} maxFontSizeMultiplier={MAX_SCALE}>
-                  시작
-                </Text>
-              </TouchableOpacity>
-            </>
-          )}
+              <Text style={sheet.header} maxFontSizeMultiplier={MAX_SCALE}>
+                {STUDY_NAME}
+              </Text>
+              {loadFailed ? (
+                <TouchableOpacity onPress={load} accessibilityRole='button' accessibilityLabel='불러오지 못했어요, 다시 시도'>
+                  <Text style={sheet.sub} maxFontSizeMultiplier={MAX_SCALE}>
+                    불러오지 못했어요 · 다시 시도
+                  </Text>
+                </TouchableOpacity>
+              ) : (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps='handled' contentContainerStyle={styles.row}>
+                  {ordered.map((c) => {
+                    const on = prefs.itemId === c.id;
+                    return <Chip key={c.id} on={on} onPress={() => set({ itemId: on ? null : c.id })} label={c.name} />;
+                  })}
+                  {adding ? (
+                    <TextInput
+                      style={styles.input}
+                      value={draft}
+                      onChangeText={setDraft}
+                      maxLength={ITEM_NAME_MAX}
+                      autoFocus
+                      placeholder='새 항목'
+                      placeholderTextColor={t.sub}
+                      returnKeyType='done'
+                      onSubmitEditing={addItem}
+                      onBlur={addItem}
+                      maxFontSizeMultiplier={MAX_SCALE}
+                      accessibilityLabel='새 항목 이름'
+                    />
+                  ) : (
+                    <Chip on={false} onPress={() => setAdding(true)} label='+ 새 항목' />
+                  )}
+                </ScrollView>
+              )}
+            </ScrollView>
+
+            <TouchableOpacity
+              style={[sheet.primary, saving && styles.busy]}
+              onPress={start}
+              disabled={saving}
+              accessibilityLabel={`${KIND_LABEL[prefs.kind]} 시작`}
+            >
+              <Text style={sheet.primaryText} maxFontSizeMultiplier={MAX_SCALE}>
+                시작
+              </Text>
+            </TouchableOpacity>
+          </Pressable>
         </Pressable>
-      </Pressable>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -237,15 +273,15 @@ export default function TimerStartSheet({ visible, onClose }: { visible: boolean
 function Chip({ on, onPress, label, a11y }: { on: boolean; onPress: () => void; label: string; a11y?: string }) {
   const sheet = useSheet();
   const styles = useStyles();
-  const t = useTheme();
   return (
     <TouchableOpacity
-      style={[styles.chip, on && styles.chipOn]}
+      style={[styles.chip, on ? styles.picked : styles.unpicked]}
       onPress={onPress}
+      accessibilityRole='button'
       accessibilityState={{ selected: on }}
       accessibilityLabel={a11y ?? label}
     >
-      <Text style={[sheet.text, on && { color: t.onAcc }]} maxFontSizeMultiplier={MAX_SCALE}>
+      <Text style={sheet.text} maxFontSizeMultiplier={MAX_SCALE} numberOfLines={1}>
         {label}
       </Text>
     </TouchableOpacity>
@@ -257,50 +293,44 @@ function Stepper(p: { label: string; onMinus: () => void; onPlus: () => void; un
   const styles = useStyles();
   return (
     <View style={styles.stepper}>
-      <TouchableOpacity style={styles.stepBtn} onPress={p.onMinus} accessibilityLabel={`${p.unit} 줄이기`}>
+      <TouchableOpacity style={[styles.stepBtn, styles.unpicked]} onPress={p.onMinus} accessibilityLabel={`${p.unit} 줄이기`}>
         <Text style={sheet.text}>−</Text>
       </TouchableOpacity>
       <Text style={sheet.text} maxFontSizeMultiplier={MAX_SCALE} accessibilityLiveRegion='polite'>
         {p.label}
       </Text>
-      <TouchableOpacity style={styles.stepBtn} onPress={p.onPlus} accessibilityLabel={`${p.unit} 늘리기`}>
+      <TouchableOpacity style={[styles.stepBtn, styles.unpicked]} onPress={p.onPlus} accessibilityLabel={`${p.unit} 늘리기`}>
         <Text style={sheet.text}>+</Text>
       </TouchableOpacity>
     </View>
   );
 }
 
-const useStyles = makeStyles((t) => StyleSheet.create({
-  segment: { flexDirection: 'row', backgroundColor: t.cell, borderRadius: 8, padding: 2 },
-  segCell: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 6 },
-  segOn: { backgroundColor: t.acc },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    minHeight: 48,
-    paddingHorizontal: 14,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: t.line,
-    justifyContent: 'center',
-  },
-  chipOn: { backgroundColor: t.acc, borderColor: t.acc },
-  input: {
-    minHeight: 48,
-    minWidth: 120,
-    paddingHorizontal: 14,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: t.sub,
-    color: t.text,
-    fontSize: 16,
-  },
-  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  stepBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: t.cell,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-}));
+const useStyles = makeStyles((t) =>
+  StyleSheet.create({
+    fill: { flex: 1 },
+    middle: { flexGrow: 0 },
+    middleInner: { gap: 12 },
+    segment: { flexDirection: 'row', gap: 8 },
+    segCell: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
+    // H9: 고른 것 = 칸 채움 + 본문색 2dp 테두리. H10: 안 고른 것 = 칸 채움 + 1dp 테두리
+    picked: { backgroundColor: t.cell, borderWidth: 2, borderColor: t.text },
+    unpicked: { backgroundColor: t.cell, borderWidth: 1, borderColor: t.border },
+    row: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+    chip: { minHeight: 48, paddingHorizontal: 14, borderRadius: 24, justifyContent: 'center', maxWidth: 220 },
+    input: {
+      minHeight: 48,
+      minWidth: 120,
+      paddingHorizontal: 14,
+      borderRadius: 24,
+      borderWidth: 1,
+      borderColor: t.text,
+      backgroundColor: t.cell,
+      color: t.text,
+      fontSize: 17,
+    },
+    stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    stepBtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+    busy: { opacity: 0.6 },
+  }),
+);

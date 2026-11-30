@@ -1,5 +1,5 @@
-import type { BlockRow, Category, Db, EventRow, PlanRow, SlotRow } from './types';
-import { CATEGORIES } from './types';
+import type { BlockRow, Category, Db, EventRow, PlanRow } from './types';
+import { BUILTIN_ITEM_IDS, CATEGORIES } from './types';
 
 export type QueueKind = 'slot' | 'plan' | 'event' | 'block';
 
@@ -12,84 +12,21 @@ export async function enqueue(tx: Db, kind: QueueKind, payload: object): Promise
   );
 }
 
-// 옛 30분 칸만 쓰는 낮은 단계 함수. 앱 코드는 기록을 record/entries.ts의 saveEntry로만 쓴다
-// (새 기록 표와 옛 칸을 함께 씀, T2). 이 두 함수는 entries.ts와 테스트(옛 버전 DB 준비)만 쓴다.
-export async function saveSlot(db: Db, slot: SlotRow): Promise<void> {
-  await saveSlots(db, [slot]);
-}
-
-export async function saveSlots(db: Db, slots: SlotRow[]): Promise<void> {
-  await db.transaction(async (tx) => {
-    for (const slot of slots) await writeSlot(tx, slot);
-  });
-}
-
-// 트랜잭션 안에서 칸 하나를 쓰고 동기화 큐에 넣는다.
-export async function writeSlot(tx: Db, slot: SlotRow): Promise<void> {
-  await tx.run(
-    `INSERT INTO slot (slot_start, tz, category, note, source, answered_at, client_updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT (slot_start) DO UPDATE SET
-       tz = excluded.tz, category = excluded.category, note = excluded.note,
-       source = excluded.source, answered_at = excluded.answered_at,
-       client_updated_at = excluded.client_updated_at`,
-    [
-      slot.slot_start,
-      slot.tz,
-      slot.category,
-      slot.note,
-      slot.source,
-      slot.answered_at,
-      slot.client_updated_at,
-    ],
-  );
-  await enqueue(tx, 'slot', slot);
-}
-
-// 하루 계획 전체를 저장한다. 계획에서 뺀 카테고리는 0으로 저장한다(삭제 없음).
-export async function savePlan(
-  db: Db,
-  localDate: string,
-  targets: Partial<Record<Category, number>>,
-  clientUpdatedAt: string,
-): Promise<void> {
-  await db.transaction(async (tx) => {
-    for (const category of CATEGORIES) {
-      const row: PlanRow = {
-        local_date: localDate,
-        category,
-        target_minutes: targets[category] ?? 0,
-        client_updated_at: clientUpdatedAt,
-      };
-      await tx.run(
-        `INSERT INTO plan (local_date, category, target_minutes, client_updated_at)
-         VALUES (?, ?, ?, ?)
-         ON CONFLICT (local_date, category) DO UPDATE SET
-           target_minutes = excluded.target_minutes,
-           client_updated_at = excluded.client_updated_at`,
-        [row.local_date, row.category, row.target_minutes, row.client_updated_at],
-      );
-      await enqueue(tx, 'plan', row);
-    }
-  });
-}
-
 // 블록 저장. 지우기도 deleted=true로 저장해 서버에 알린다(복원에 삭제가 없어서).
+// 큐에는 새 모양(item_id·밀리초)으로 넣는다. 서버가 받게 되는 W2까지 serverKnown이 보내지 않고 남겨 둔다.
 export async function saveBlock(db: Db, block: BlockRow): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.run(
-      `INSERT INTO block (id, kind, category, title, start_at, end_at, tz, state, ended_how,
-                          deleted, client_updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO block (id, item_id, title, start_at, end_at, tz, state, ended_how, deleted, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET
-         kind = excluded.kind, category = excluded.category, title = excluded.title,
+         item_id = excluded.item_id, title = excluded.title,
          start_at = excluded.start_at, end_at = excluded.end_at, tz = excluded.tz,
          state = excluded.state, ended_how = excluded.ended_how, deleted = excluded.deleted,
-         client_updated_at = excluded.client_updated_at`,
+         updated_at = excluded.updated_at`,
       [
         block.id,
-        block.kind,
-        block.category,
+        block.item_id,
         block.title,
         block.start_at,
         block.end_at,
@@ -97,7 +34,7 @@ export async function saveBlock(db: Db, block: BlockRow): Promise<void> {
         block.state,
         block.ended_how,
         block.deleted ? 1 : 0,
-        block.client_updated_at,
+        block.updated_at,
       ],
     );
     await enqueue(tx, 'block', block);
@@ -110,8 +47,8 @@ function toBlock(row: BlockDbRow): BlockRow {
   return { ...row, deleted: row.deleted === 1 };
 }
 
-// [from, to)와 겹치는 지우지 않은 블록, 시작 순.
-export async function blocksBetween(db: Db, from: string, to: string): Promise<BlockRow[]> {
+// [from, to)와 겹치는 지우지 않은 블록, 시작 순(UTC 밀리초).
+export async function blocksBetween(db: Db, from: number, to: number): Promise<BlockRow[]> {
   const rows = await db.all<BlockDbRow>(
     `SELECT * FROM block WHERE deleted = 0 AND start_at < ? AND end_at > ? ORDER BY start_at`,
     [to, from],
@@ -135,24 +72,18 @@ export async function logEvent(db: Db, event: EventRow): Promise<void> {
   });
 }
 
-// 트랜잭션 안에서 칸과 아직 보내지 않은 큐 항목을 지운다(서버에는 삭제 API가 없다).
-// 되돌리기는 record/entries.ts의 undoEntry가 이 함수를 쓴다.
-export async function deleteSlot(tx: Db, slotStart: string): Promise<void> {
-  await tx.run('DELETE FROM slot WHERE slot_start = ?', [slotStart]);
-  await tx.run("DELETE FROM sync_queue WHERE kind = 'slot' AND json_extract(payload, '$.slot_start') = ?", [
-    slotStart,
-  ]);
-}
-
 // 회원탈퇴(DELETE /me) 성공 후 로컬 데이터를 모두 지운다. 남은 큐가 다시 로그인했을 때 재업로드되지 않게 한다.
 export async function wipeLocalData(db: Db): Promise<void> {
   await db.transaction(async (tx) => {
-    // v3: 멈춤·뽀모도로 → 기록 → 목표 → 사용자 항목 순(외래 키). 기본 항목(parent_id NULL)은 남긴다.
+    // v3: 멈춤·뽀모도로 → 기록 → 목표 → 사용자 항목 순(외래 키). 기본 항목(지금 목록 + 아직 안 지운 옛 항목)은 남긴다.
     await tx.run('DELETE FROM pause');
     await tx.run('DELETE FROM pomodoro');
     await tx.run('DELETE FROM entry');
     await tx.run('DELETE FROM plan_v3');
-    await tx.run('DELETE FROM item WHERE parent_id IS NOT NULL');
+    await tx.run('DELETE FROM block'); // 항목을 가리킨다(v6)
+    await tx.run(`DELETE FROM item WHERE id NOT IN (${BUILTIN_ITEM_IDS.map(() => '?').join(', ')})`, [
+      ...BUILTIN_ITEM_IDS,
+    ]);
     for (const table of [
       'slot',
       'plan',

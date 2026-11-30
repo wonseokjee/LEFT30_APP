@@ -46,8 +46,19 @@ describe('S3 핑 이벤트', () => {
   it('ping_answered는 칸마다 하나', async () => {
     const { db, events } = await setup();
     const slot = '2026-11-12T03:00:00.000Z';
-    await logPingAnswered(db, slot, 'answered', new Date('2026-11-12T03:31:00.000Z'));
-    await logPingAnswered(db, slot, 'answered', new Date('2026-11-12T03:35:00.000Z'));
+    await logPingAnswered(db, slot, 'answered', new Date('2026-11-12T03:31:00.000Z'), 'meal');
+    await logPingAnswered(db, slot, 'answered', new Date('2026-11-12T03:35:00.000Z'), 'meal');
     expect((await events()).map((r) => r.type)).toEqual(['ping_answered']);
+  });
+
+  it('(OV5) ping_answered에 고른 칸(맨 위 항목)과 항목 id를 남긴다. 공부 아래 항목이면 칸은 공부', async () => {
+    const { db, events } = await setup();
+    await db.run("INSERT INTO item (id, parent_id, name, hidden, updated_at) VALUES ('u1', 'focus', 'TOEIC', 0, 0)");
+    await logPingAnswered(db, '2026-11-12T03:00:00.000Z', 'answered', new Date('2026-11-12T03:31:00.000Z'), 'meal');
+    await logPingAnswered(db, '2026-11-12T03:30:00.000Z', 'continued', new Date('2026-11-12T04:01:00.000Z'), 'u1');
+    expect((await events()).map((r) => JSON.parse(r.props))).toEqual([
+      { slot_start: '2026-11-12T03:00:00.000Z', source: 'answered', cell: 'meal', item: 'meal' },
+      { slot_start: '2026-11-12T03:30:00.000Z', source: 'continued', cell: 'focus', item: 'u1' },
+    ]);
   });
 });

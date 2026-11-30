@@ -32,7 +32,8 @@ export default function TabHeaderRight() {
     {
       label: '계정 관리',
       onPress: async () => {
-        router.replace('/(user)');
+        // push: 뒤로 가기로 탭 화면에 돌아온다(replace면 앱이 닫혔다)
+        router.push('/(user)');
       },
     },
     {
@@ -63,7 +64,14 @@ export default function TabHeaderRight() {
         <Pressable style={styles.overlay} onPress={() => setVisible(false)}>
           <View style={styles.menu}>
             {menuItems.map((item, idx) => (
-              <TouchableOpacity key={item.label} onPress={item.onPress}>
+              <TouchableOpacity
+                key={item.label}
+                onPress={() => {
+                  // 고르면 메뉴를 닫는다(계정 관리에서 돌아왔을 때 메뉴가 열린 채 남지 않게)
+                  setVisible(false);
+                  item.onPress();
+                }}
+              >
                 <Text style={styles.menuItem}>{item.label}</Text>
               </TouchableOpacity>
             ))}

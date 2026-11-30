@@ -9,10 +9,10 @@ import { create } from 'zustand';
  *  wall       #F3E2D0    #3B3734        방 벽(배경 그림이 없는 화면의 바탕)
  *  floor      #D2BDAB    #5C524C        방 바닥
  *  text       #5A4030    #F3E8DC        본문, 큰 숫자
- *  sub        #765642    #B8A898        보조 글자(낮은 벽 위에서만, 바닥 위 작은 글자는 text)
+ *  sub        #765642    #CDBEAF        보조 글자(낮은 벽 위에서만, 바닥 위 작은 글자는 text)
  *  acc        #4E4842    #D6CEC6        강조(임시 중립): 켜진 버튼·고른 칸은 채움, 막대
  *  onAcc      #F3E2D0    #3B3734        강조 채움 위 글자(벽색)
- *  border     #8A705E    #8D7F74        벽·시트 위 테두리
+ *  border     #8A705E    #A39385        벽·시트 위 테두리
  *  floorBorder #5A4030   #F3E8DC        바닥 위 테두리 버튼(G11)
  *
  * sheet·cell·line·overlay는 6절에 없던 값으로, 시트를 벽색 계열 종이로 보이게 하는 첫 값이다(폰에서 다시 본다).
@@ -60,10 +60,10 @@ export const DARK: Theme = {
   wall: '#3B3734',
   floor: '#5C524C',
   text: '#F3E8DC',
-  sub: '#B8A898',
+  sub: '#CDBEAF',
   acc: '#D6CEC6',
   onAcc: '#3B3734',
-  border: '#8D7F74',
+  border: '#A39385',
   floorBorder: '#F3E8DC',
   track: 'rgba(230,215,200,0.16)',
   sheet: '#2E2B29',

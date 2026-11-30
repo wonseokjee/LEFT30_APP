@@ -145,6 +145,9 @@ export default function RootLayout() {
               headerShown: true,
             }}
           />
+          {/* 지난 기록·그날 자세히: 자기 '‹ 지난 기록' 줄을 쓰므로 공용 머리줄을 끈다(visual 4.3g K5, eng 7) */}
+          <Stack.Screen name='history' options={{ headerShown: false, contentStyle: { backgroundColor: t.wall } }} />
+          <Stack.Screen name='day' options={{ headerShown: false, contentStyle: { backgroundColor: t.wall } }} />
         </Stack>
         <RecordSheet />
         <RecordToast />
