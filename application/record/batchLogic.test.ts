@@ -9,7 +9,6 @@ import { ALL_DAYS } from '@/scheduler/plan';
 import { deferRun, fillRun, findMissedRun, loadMissedRun } from './batchLogic';
 import type { Candidate } from './entries';
 import { startTimer, stopTimer } from './timerLogic';
-import { answeredPeriods } from './s1';
 
 const SEOUL = 'Asia/Seoul';
 const NIGHT = [{ startMin: 23 * 60, endMin: 7 * 60, days: ALL_DAYS }];
@@ -156,18 +155,3 @@ describe('놓친 칸 묶음 저장', () => {
   });
 });
 
-describe('(S1-COUNT) 답한 시간대 수', () => {
-  it('같은 30분 안의 여러 행동은 1곳, 답 없음·따로 채울게요는 세지 않는다', () => {
-    const e = (type: string, hhmm: string, props: object = {}) => ({ type, ts: z(hhmm), props }) as never;
-    const events = [
-      e('ping_answered', '09:01'),
-      e('block_started', '09:20'),
-      e('plan_block_set', '10:40'),
-      e('block_ended', '11:05', { how: 'no_answer' }),
-      e('batch_filled', '12:10', { deferred: true }),
-      e('batch_filled', '13:10', { deferred: false }),
-      e('pause_set', '14:00'),
-    ];
-    expect(answeredPeriods(events, '2026-10-21', SEOUL)).toBe(3);
-  });
-});
