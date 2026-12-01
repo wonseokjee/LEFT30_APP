@@ -46,6 +46,9 @@ interface AppState {
   // 동기화가 refresh까지 실패했다. 큐는 보존되고 로그인하면 이어서 보낸다.
   needsLogin: boolean;
   setNeedsLogin: (value: boolean) => void;
+  // 서버 기록을 내려받는 중(W2 복원). "기록을 불러오는 중" 한 줄을 띄운다.
+  restoring: boolean;
+  setRestoring: (value: boolean) => void;
 }
 
 export const useAppStore = create<AppState>((set) => ({
@@ -73,4 +76,6 @@ export const useAppStore = create<AppState>((set) => ({
   setLastSaved: (saved) => set({ lastSaved: saved }),
   needsLogin: false,
   setNeedsLogin: (value) => set({ needsLogin: value }),
+  restoring: false,
+  setRestoring: (value) => set({ restoring: value }),
 }));

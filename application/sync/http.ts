@@ -1,12 +1,26 @@
 import * as SecureStore from 'expo-secure-store';
 import api from '@/api/api';
 import type { Auth, Transport } from './engine';
+import type { Fetcher } from './restore';
 
 // 상태 코드 처리는 엔진이 한다. 그래서 axios가 4xx·5xx를 예외로 바꾸지 않게 한다.
 export const httpTransport: Transport = {
   async post(path, body) {
     const token = await SecureStore.getItemAsync('accessToken');
     const res = await api.post(path, body, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      validateStatus: () => true,
+      timeout: 20_000,
+    });
+    return { status: res.status, data: res.data };
+  },
+};
+
+export const httpFetcher: Fetcher = {
+  async get(path, params) {
+    const token = await SecureStore.getItemAsync('accessToken');
+    const res = await api.get(path, {
+      params,
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       validateStatus: () => true,
       timeout: 20_000,

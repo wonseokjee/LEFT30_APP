@@ -2,6 +2,7 @@ import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import type { Router } from 'expo-router';
 import { claimAccount, getSetting } from '@/db/records';
+import { startRestore } from '@/sync/restore';
 import { getRuntime, onForeground, resumeSync } from '@/runtime/appRuntime';
 import { useAppStore } from '@/store/appStore';
 
@@ -31,6 +32,8 @@ export async function afterLogin(router: Router): Promise<void> {
   if (userId && (await claimAccount(getRuntime().db, { userId, kakaoId }))) {
     await Notifications.cancelAllScheduledNotificationsAsync();
   }
+  // 로그인할 때마다 서버 기록을 내려받아 합친다(W2 D6). 실제 받기는 onForeground → restoreNow.
+  await startRestore(getRuntime().db);
   // 계정 정리가 끝났으니 동기화를 다시 켠다(handleLogin·로그아웃이 멈춰 둠)
   resumeSync();
   void onForeground();

@@ -5,7 +5,8 @@ import { openReadyDb } from '@/db/ready';
 import { noteTz, wipeLocalData } from '@/db/records';
 import { backoffMs, createSyncEngine } from '@/sync/engine';
 import { createDirtySync } from '@/sync/dirty';
-import { httpTransport, secureStoreAuth } from '@/sync/http';
+import { createRestore, restorePending } from '@/sync/restore';
+import { httpFetcher, httpTransport, secureStoreAuth } from '@/sync/http';
 import { createScheduler, readPause, readQuiet } from '@/scheduler/scheduler';
 import { ensurePingChannel, expoNotifier } from '@/scheduler/expoNotifier';
 import { deviceTz } from '@/lib/localTime';
@@ -22,6 +23,7 @@ type Runtime = {
   db: Db;
   sync: ReturnType<typeof createSyncEngine>;
   dirty: ReturnType<typeof createDirtySync>; // W2 기록·항목·목표·블록(/sync2)
+  restore: ReturnType<typeof createRestore>; // W2 복원(GET /sync2)
   scheduler: ReturnType<typeof createScheduler>;
 };
 
@@ -42,6 +44,7 @@ export async function bootRuntime(): Promise<InitResult> {
       getTz: deviceTz,
     }),
     dirty: createDirtySync({ db, transport: httpTransport, auth: secureStoreAuth }),
+    restore: createRestore({ db, fetcher: httpFetcher, auth: secureStoreAuth }),
     scheduler: createScheduler({ db, notifier: expoNotifier, getTz: deviceTz }),
   };
   await ensurePingChannel();
@@ -212,6 +215,31 @@ export async function onForeground(): Promise<void> {
   await notePings();
   await rescheduleNow();
   await syncNow();
+  void restoreNow();
+}
+
+/*
+ * 끝나지 않은 복원(로그인 직후 시작, 끊기면 다음 시작·포그라운드에 이어서, D12)이 있으면 받는다.
+ * 다 받으면 화면을 다시 읽고, 합치며 옮긴 행(sync_dirty)을 올린다.
+ */
+export async function restoreNow(): Promise<void> {
+  if (!runtime || syncPaused || !(await restorePending(runtime.db))) return;
+  const store = useAppStore.getState();
+  store.setRestoring(true);
+  try {
+    const out = await runtime.restore.requestRestore();
+    if (out === 'needs_login') store.setNeedsLogin(true);
+    if (out === 'done') {
+      store.bumpBlocks();
+      await settleTimerNow();
+      await rescheduleNow();
+      void syncNow();
+    }
+  } catch (e) {
+    console.warn('restore failed', e);
+  } finally {
+    useAppStore.getState().setRestoring(false);
+  }
 }
 
 // 블록을 만들거나 바꾼 뒤: 화면 갱신 → 알림 다시 계산 → 동기화.

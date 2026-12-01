@@ -12,6 +12,7 @@ import * as SecureStore from 'expo-secure-store';
 import { afterLogin } from '@/components/login/afterLogin';
 import RecordSheet from '@/components/record/RecordSheet';
 import RecordToast from '@/components/record/RecordToast';
+import RestoreLine from '@/components/app/RestoreLine';
 import BootError from '@/components/app/BootError';
 import { bootRuntime, getRuntime, onForeground, settleBlocksNow } from '@/runtime/appRuntime';
 import { logPingDisplayed } from '@/scheduler/pingEvents';
@@ -150,6 +151,7 @@ export default function RootLayout() {
         </Stack>
         <RecordSheet />
         <RecordToast />
+        <RestoreLine />
         <LoginExpiredAlertModal />
         <StatusBar
           // react-native의 StatusBar
