@@ -18,6 +18,7 @@ import { bootRuntime, getRuntime, onForeground, settleBlocksNow } from '@/runtim
 import { logPingDisplayed } from '@/scheduler/pingEvents';
 import { useAppStore } from '@/store/appStore';
 import { useFonts } from 'expo-font';
+import Entypo from '@expo/vector-icons/build/Entypo';
 import * as SplashScreen from 'expo-splash-screen';
 import { setFontReady } from '@/components/ui/Text';
 import { THEME_KEY, useTheme, useThemeMode, type ThemeMode } from '@/theme/theme';
@@ -40,7 +41,8 @@ export default function RootLayout() {
   const t = useTheme();
   const [boot, setBoot] = useState<BootState>('loading');
   const lastResponse = Notifications.useLastNotificationResponse();
-  const [fontLoaded, fontError] = useFonts({ Jua: require('@/assets/fonts/Jua-Regular.ttf') });
+  // 위 막대 아이콘(Entypo) 글꼴도 먼저 불러온다. 늦게 오면 네이티브 헤더 오른쪽 ⋮가 빈 채로 남았다(2026-12-01 실기기).
+  const [fontLoaded, fontError] = useFonts({ Jua: require('@/assets/fonts/Jua-Regular.ttf'), ...Entypo.font });
   const fontDone = fontLoaded || !!fontError;
   if (fontDone) setFontReady(fontLoaded);
   useEffect(() => {
