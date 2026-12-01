@@ -3,6 +3,7 @@
 
 const mockScheduler = { rearm: jest.fn(), reschedule: jest.fn() };
 const mockSync = { requestSync: jest.fn() };
+const mockDirty = { requestSync: jest.fn(async () => ({ status: 'done', sent: 0 })) };
 
 jest.mock('expo-notifications', () => ({
   cancelAllScheduledNotificationsAsync: jest.fn(),
@@ -18,6 +19,7 @@ jest.mock('@/sync/engine', () => ({
   ...jest.requireActual('@/sync/engine'),
   createSyncEngine: () => mockSync,
 }));
+jest.mock('@/sync/dirty', () => ({ createDirtySync: () => mockDirty }));
 
 type RuntimeModule = typeof import('./appRuntime');
 type StoreModule = typeof import('@/store/appStore');
@@ -76,6 +78,20 @@ describe('syncNow', () => {
     mockSync.requestSync.mockResolvedValueOnce({ status: 'done', sent: 1 });
     await runtime.syncNow();
     expect(store.useAppStore.getState().needsLogin).toBe(false);
+  });
+
+  it('옛 큐를 다 보낸 뒤에만 W2 바뀐 행을 보내고, 그 결과도 따른다', async () => {
+    const { runtime, store } = await freshRuntime();
+    mockDirty.requestSync.mockClear();
+    mockSync.requestSync.mockResolvedValueOnce({ status: 'retry', sent: 0 });
+    await runtime.syncNow();
+    expect(mockDirty.requestSync).not.toHaveBeenCalled();
+
+    mockSync.requestSync.mockResolvedValueOnce({ status: 'done', sent: 0 });
+    mockDirty.requestSync.mockResolvedValueOnce({ status: 'needs_login', sent: 0 });
+    await runtime.syncNow();
+    expect(mockDirty.requestSync).toHaveBeenCalledTimes(1);
+    expect(store.useAppStore.getState().needsLogin).toBe(true);
   });
 
   it('실패하면 5초 뒤 다시 시도하고, 다시 실패하면 간격을 두 배로 늘린다', async () => {

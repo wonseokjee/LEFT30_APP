@@ -52,11 +52,13 @@ describe('(R9) 지우기·되돌리기', () => {
     // 그 사이 같은 자리(0)에 다른 줄이 생겨도 되돌리면 원래 자리, 뒤 줄은 밀림
     await db.run("UPDATE plan_v3 SET position = 0 WHERE item_id = 'math'");
     if (!r.ok || !r.removed) throw new Error('no removed');
-    await restoreGoal(db, D, r.removed, 0);
+    await restoreGoal(db, D, r.removed, 77);
     expect(await order(db)).toEqual([
       ['toeic', 60],
       ['math', 30],
     ]);
+    // 민 줄도 updated_at이 올라 서버가 새 자리를 받는다(W2 LWW)
+    expect(await db.first("SELECT updated_at FROM plan_v3 WHERE item_id = 'math'")).toEqual({ updated_at: 77 });
   });
 });
 

@@ -81,7 +81,13 @@ export async function restoreGoal(db: Db, date: string, g: Goal, now: number): P
         [date, g.position],
       );
       for (const r of rows) {
-        await tx.run('UPDATE plan_v3 SET position = ? WHERE local_date = ? AND item_id = ?', [r.position + 1, date, r.item_id]);
+        // 민 줄도 updated_at을 올린다. 그래야 서버가 새 자리를 받는다(W2 LWW, 외부 검토 3).
+        await tx.run('UPDATE plan_v3 SET position = ?, updated_at = ? WHERE local_date = ? AND item_id = ?', [
+          r.position + 1,
+          now,
+          date,
+          r.item_id,
+        ]);
       }
     }
     await tx.run(

@@ -4,6 +4,7 @@ import { type InitResult } from '@/db/migrate';
 import { openReadyDb } from '@/db/ready';
 import { noteTz, wipeLocalData } from '@/db/records';
 import { backoffMs, createSyncEngine } from '@/sync/engine';
+import { createDirtySync } from '@/sync/dirty';
 import { httpTransport, secureStoreAuth } from '@/sync/http';
 import { createScheduler, readPause, readQuiet } from '@/scheduler/scheduler';
 import { ensurePingChannel, expoNotifier } from '@/scheduler/expoNotifier';
@@ -20,6 +21,7 @@ import { syncOngoing } from '@/notifications/ongoingTask';
 type Runtime = {
   db: Db;
   sync: ReturnType<typeof createSyncEngine>;
+  dirty: ReturnType<typeof createDirtySync>; // W2 기록·항목·목표·블록(/sync2)
   scheduler: ReturnType<typeof createScheduler>;
 };
 
@@ -39,6 +41,7 @@ export async function bootRuntime(): Promise<InitResult> {
       auth: secureStoreAuth,
       getTz: deviceTz,
     }),
+    dirty: createDirtySync({ db, transport: httpTransport, auth: secureStoreAuth }),
     scheduler: createScheduler({ db, notifier: expoNotifier, getTz: deviceTz }),
   };
   await ensurePingChannel();
@@ -77,7 +80,9 @@ export async function syncNow(): Promise<void> {
   }
   if (syncPaused) return;
   try {
-    const result = await getRuntime().sync.requestSync();
+    // 옛 큐(칸·옛 계획·이벤트) 다음에 W2 바뀐 행(sync_dirty)을 보낸다.
+    let result = await getRuntime().sync.requestSync();
+    if (result.status === 'done') result = await getRuntime().dirty.requestSync();
     if (result.status === 'needs_login') {
       useAppStore.getState().setNeedsLogin(true);
       return;
@@ -218,11 +223,22 @@ export async function afterBlockChange(): Promise<void> {
 
 // 타이머를 시작·일시정지·재개·정지·정지 취소·연장한 뒤: 화면 갱신 → 알림 다시 계산(T3).
 // 정지하면 진행 중 세션이 없어져 다음 :00/:30 알림부터 다시 걸린다(G15, CEO CRITICAL "정지 뒤 재예약").
-// 타이머 기록은 W1에서 서버로 보내지 않아 동기화는 하지 않는다.
+// 타이머 기록은 W2부터 서버로 간다(sync_dirty) → 끝에 동기화(외부 검토 10).
 export async function afterTimerChange(): Promise<void> {
   useAppStore.getState().bumpBlocks();
   if (runtime) await syncOngoing(runtime.db);
   await rescheduleNow();
+  void syncNow();
+}
+
+// 목표·항목처럼 연달아 고치는 화면에서: 잠깐 모았다가 한 번 보낸다.
+let soonTimer: ReturnType<typeof setTimeout> | null = null;
+export function syncSoon(delayMs = 2_000): void {
+  if (soonTimer) clearTimeout(soonTimer);
+  soonTimer = setTimeout(() => {
+    soonTimer = null;
+    void syncNow();
+  }, delayMs);
 }
 
 // DELETE /me 성공 후: 로컬 데이터 전체와 예약된 알림을 지운다.

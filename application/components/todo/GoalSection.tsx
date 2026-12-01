@@ -6,7 +6,7 @@ import { deviceTz } from '@/lib/localTime';
 import { copyGoals, goalsOn, loadGoalLines, putGoal, restoreGoal, type GoalLine } from '@/record/goals';
 import { setItemHidden } from '@/record/items';
 import { shiftDate } from '@/record/todoLogic';
-import { getRuntime } from '@/runtime/appRuntime';
+import { getRuntime, syncSoon } from '@/runtime/appRuntime';
 import { useAppStore } from '@/store/appStore';
 import { makeStyles, useTheme } from '@/theme/theme';
 import { SAVE_FAILED_TEXT } from '@/components/record/texts';
@@ -68,8 +68,10 @@ export default function GoalSection({ date, onToast, version }: { date: string; 
   const [menu, setMenu] = useState<GoalLine | null>(null);
   const [renaming, setRenaming] = useState<GoalLine | null>(null);
 
+  // 목표·항목을 고친 뒤마다 load()를 부르므로 여기서 동기화를 예약한다(W2). 고친 게 없으면 요청도 없다.
   const load = useCallback(() => {
     const db = getRuntime().db;
+    syncSoon();
     (async () => {
       const ls = await loadGoalLines(db, date, deviceTz(), Date.now());
       setLines(ls);
@@ -162,7 +164,10 @@ export default function GoalSection({ date, onToast, version }: { date: string; 
         visible={adding}
         date={date}
         taken={lines.map((l) => l.item_id)}
-        onClose={() => setAdding(false)}
+        onClose={() => {
+          setAdding(false);
+          syncSoon(); // 시트 안에서 이름 바꾸기·숨기기만 하고 닫은 경우
+        }}
         onAdded={load}
         onToast={onToast}
       />
