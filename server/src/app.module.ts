@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from './auth/auth.module';
 import { SyncModule } from './sync/sync.module';
+import { Sync2Module } from './sync2/sync2.module';
 import { HealthModule } from './health/health.module';
 import { dbOptions } from './db.config';
 
@@ -17,6 +18,7 @@ import { dbOptions } from './db.config';
     }),
     AuthModule,
     SyncModule,
+    Sync2Module,
     HealthModule,
   ],
 })
