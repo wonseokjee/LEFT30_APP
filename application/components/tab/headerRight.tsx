@@ -32,14 +32,13 @@ export default function TabHeaderRight() {
   return (
     <>
       <TouchableOpacity
-        onPress={() => {
-          /* 원하는 동작 */
-          setVisible(!visible);
-        }}
+        onPress={() => setVisible(!visible)}
         style={{ marginRight: 10 }}
+        accessibilityRole='button'
+        accessibilityLabel='메뉴'
       >
-        <Entypo name='dots-three-vertical' size={20} color={t.text} />
-        {/* Entypo Icon munu or dots-three-vertical */}
+        {/* 아이콘은 폰 글자 크기를 따르지 않는다(1.3배에서 칸보다 커져 안 보였다, 2026-12-01) */}
+        <Entypo name='dots-three-vertical' size={20} color={t.text} allowFontScaling={false} />
       </TouchableOpacity>
       <Modal
         visible={visible}

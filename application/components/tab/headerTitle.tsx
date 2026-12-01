@@ -12,7 +12,7 @@ export default function TabHeaderTitle() {
         router.replace('/(tabs)');
       }}
     >
-      <Entypo name='home' size={24} color={t.text} />
+      <Entypo name='home' size={24} color={t.text} allowFontScaling={false} />
     </TouchableOpacity>
   );
 }
