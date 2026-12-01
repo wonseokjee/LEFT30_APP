@@ -6,6 +6,7 @@ import PlanVsActual from '@/components/home/PlanVsActual';
 import {
   BUTTON_H,
   BUTTON_SIDE,
+  catSpots,
   COLON_EM,
   DIGIT_EM,
   labelLine,
@@ -292,7 +293,8 @@ export default function TimerHome({ showBars }: { showBars: boolean }) {
           <BigNumber L={L} text={bigText} label={label} name={view?.name} speech={speech} />
           {(() => {
             // 포즈표(5.2)의 크기·기준점으로 책상 위 자리에 놓는다.
-            const c = catBox(pose, L.catSpot.x, L.catSpot.y, L.k);
+            const at = catSpots(L, bigText).desk!;
+            const c = catBox(pose, at.x, at.y, L.k);
             return (
               <Image
                 source={CAT[pose]}
