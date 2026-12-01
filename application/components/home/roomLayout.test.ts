@@ -4,6 +4,10 @@ import { CAT_PATHS, catSpots, roomLayout } from './roomLayout';
 const home = (w: number, screenH: number) => roomLayout(w, screenH - 201);
 
 describe('벽 발판(4.1, 2026-12-01 고정 간격)', () => {
+  test('기준 폰 S23·픽셀과 아이폰 15는 발판 두 개(책상 v8)', () => {
+    for (const [w, h] of [[360, 780], [412, 915], [393, 852], [384, 832]]) expect(home(w, h).steps).toHaveLength(2);
+  });
+
   test('낮은 발판 = 책상 윗면 위 120k, 높은 발판 = 그 위 50k', () => {
     const L = home(412, 915);
     expect(L.steps).toHaveLength(2);
@@ -13,6 +17,7 @@ describe('벽 발판(4.1, 2026-12-01 고정 간격)', () => {
 
   test('높은 발판이 날짜 줄 하한(44 + 64k)을 못 넘으면 낮은 발판만', () => {
     expect(home(375, 667).steps).toHaveLength(1);
+    expect(home(360, 740).steps).toHaveLength(1);
     expect(home(360, 640).steps).toHaveLength(1);
   });
 });
@@ -42,7 +47,7 @@ describe('고양이 자리와 점프 길', () => {
       ]);
     };
     const big = shape(412, 915);
-    const wide = shape(430, 932);
+    const wide = shape(360, 780);
     expect(big).toHaveLength(5);
     big.forEach(([dx, dy], i) => {
       expect(Math.abs(dx - wide[i][0])).toBeLessThan(4);
