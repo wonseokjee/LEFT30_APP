@@ -37,8 +37,8 @@ export async function saveBlock(db: Db, block: BlockRow): Promise<void> {
         block.updated_at,
       ],
     );
-    await enqueue(tx, 'block', block);
   });
+  // 서버로는 v8 트리거가 sync_dirty에 적어 sync/dirty.ts가 /sync2/blocks로 보낸다(W2). 옛 큐에는 넣지 않는다.
 }
 
 type BlockDbRow = Omit<BlockRow, 'deleted'> & { deleted: number };
@@ -75,6 +75,8 @@ export async function logEvent(db: Db, event: EventRow): Promise<void> {
 // 회원탈퇴(DELETE /me) 성공 후 로컬 데이터를 모두 지운다. 남은 큐가 다시 로그인했을 때 재업로드되지 않게 한다.
 export async function wipeLocalData(db: Db): Promise<void> {
   await db.transaction(async (tx) => {
+    // 지우는 동안 동기화 트리거를 쉬게 한다. 앞 계정의 지우기 표시가 다음 계정으로 올라가지 않게(W2 D4).
+    await tx.run('INSERT OR IGNORE INTO sync_mute (one) VALUES (1)');
     // v3: 멈춤·뽀모도로 → 기록 → 목표 → 사용자 항목 순(외래 키). 기본 항목(지금 목록 + 아직 안 지운 옛 항목)은 남긴다.
     await tx.run('DELETE FROM pause');
     await tx.run('DELETE FROM pomodoro');
@@ -93,6 +95,9 @@ export async function wipeLocalData(db: Db): Promise<void> {
       'tz_change',
       'sync_queue',
       'sync_dead_letter',
+      'sync_dirty',
+      'sync_dirty_dead',
+      'sync_mute',
       'setting',
     ]) {
       await tx.run(`DELETE FROM ${table}`);

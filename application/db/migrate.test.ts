@@ -48,7 +48,7 @@ describe('로컬 SQLite 마이그레이션(R1)', () => {
     ]);
   });
 
-  it('실제 v1 → v2: 보내지 못한 큐와 순번을 그대로 이어 받고, block 큐를 받을 수 있다', async () => {
+  it('실제 v1 → v2: 보내지 못한 큐와 순번을 그대로 이어 받는다(블록은 W2부터 큐 대신 sync_dirty)', async () => {
     const db = openNodeDb();
     await migrate(db, MIGRATIONS.filter((m) => m.version === 1));
     await saveSlot(db, slot);
@@ -72,10 +72,8 @@ describe('로컬 SQLite 마이그레이션(R1)', () => {
       deleted: false,
       client_updated_at: '2026-10-21T01:00:00.000Z',
     }));
-    expect(await db.all('SELECT id, kind FROM sync_queue ORDER BY id')).toEqual([
-      { id: 2, kind: 'slot' },
-      { id: 3, kind: 'block' },
-    ]);
+    expect(await db.all('SELECT id, kind FROM sync_queue ORDER BY id')).toEqual([{ id: 2, kind: 'slot' }]);
+    expect(await db.all("SELECT key FROM sync_dirty WHERE kind = 'block'")).toEqual([{ key: 'b1' }]);
     expect(await blocksBetween(db, Date.parse('2026-10-21T00:00:00.000Z'), Date.parse('2026-10-22T00:00:00.000Z'))).toHaveLength(1);
   });
 
@@ -301,11 +299,12 @@ describe('v3: 항목·기록·멈춤·목표 표(eng 리뷰 2 R7, eng 리뷰 3 R
     await saveSlot(db, at(T('00:00')));
     await migrate(db, upTo(4));
     await db.run("INSERT INTO item (id, parent_id, name, hidden, updated_at) VALUES ('u1', 'focus', '영어', 0, 1)");
+    await migrate(db, MIGRATIONS); // 지우기는 앱이 늘 쓰는 최신 스키마에서 돈다(v8 sync_mute)
     await wipeLocalData(db);
     expect(await db.all('SELECT * FROM entry')).toEqual([]);
-    // 기본 항목 id(옛 관계·수면 포함)는 남고 사용자 항목만 지운다.
+    // 기본 항목은 남고 사용자 항목만 지운다.
     const ids = (await db.all<{ id: string }>('SELECT id FROM item ORDER BY id')).map((r) => r.id);
-    expect(ids).toEqual(V3_ITEMS.map((i) => i.id).sort());
+    expect(ids).toEqual(SYSTEM_ITEMS.map((i) => i.id).sort());
   });
 });
 
@@ -563,7 +562,11 @@ describe('v6: 할 일 블록을 항목으로(T9 R7·R18)', () => {
       },
       expect.objectContaining({ id: 'p2', item_id: 'rest', deleted: 1 }),
     ]);
-    // 옛 큐 항목은 그대로(옛 모양이라 서버가 받는다)
-    expect((await db.all<{ kind: string }>('SELECT kind FROM sync_queue')).length).toBe(3);
+    // v8: 옛 /sync/blocks로 가던 큐 항목은 지우고, 새 경로로 올릴 표시를 남긴다(W2 외부 검토 2)
+    expect(await db.all('SELECT kind FROM sync_queue')).toEqual([]);
+    expect(await db.all("SELECT key FROM sync_dirty WHERE kind = 'block' ORDER BY key")).toEqual([
+      { key: 'p1' },
+      { key: 'p2' },
+    ]);
   });
 });

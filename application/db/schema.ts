@@ -235,7 +235,76 @@ export const MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    // W2 기록 동기화(docs/designs/left30-sync-w2.md 3.4). 값은 여기 적은 그대로 얼린다.
+    version: 8,
+    up: async (tx) => {
+      await tx.exec(`
+        CREATE TABLE sync_dirty (
+          kind TEXT NOT NULL,
+          key TEXT NOT NULL,
+          rev INTEGER NOT NULL,
+          PRIMARY KEY (kind, key)
+        ) STRICT, WITHOUT ROWID;
+        CREATE TABLE sync_mute (one INTEGER PRIMARY KEY CHECK (one = 1)) STRICT;
+        CREATE TABLE sync_dirty_dead (
+          kind TEXT NOT NULL,
+          key TEXT NOT NULL,
+          reason TEXT NOT NULL,
+          at INTEGER NOT NULL,
+          PRIMARY KEY (kind, key)
+        ) STRICT, WITHOUT ROWID;
+      `);
+      for (const t of V8_TRIGGERS) {
+        for (const op of ['INSERT', 'UPDATE', 'DELETE'] as const) {
+          // INSERT는 NEW, DELETE는 OLD, UPDATE는 키가 바뀔 수 있어 둘 다(D10).
+          const rows = op === 'INSERT' ? ['NEW'] : op === 'DELETE' ? ['OLD'] : ['OLD', 'NEW'];
+          const body = rows
+            .map((r) => {
+              const key = t.key.replaceAll('$', r);
+              // OR IGNORE·UPSERT는 쓰지 않는다: 바깥 문장(ON CONFLICT ... DO UPDATE 등)의 충돌 처리가
+              // 트리거 안 문장의 충돌 처리를 덮어써 UNIQUE 오류가 난다(SQLite 규칙). NOT EXISTS로 거른다.
+              return `INSERT INTO sync_dirty (kind, key, rev) SELECT '${t.kind}', ${key}, 0
+                  WHERE NOT EXISTS (SELECT 1 FROM sync_dirty WHERE kind = '${t.kind}' AND key = ${key});
+                UPDATE sync_dirty SET rev = rev + 1 WHERE kind = '${t.kind}' AND key = ${key};`;
+            })
+            .join('\n');
+          await tx.exec(`
+            CREATE TRIGGER sync_dirty_${t.table}_${op.toLowerCase()} AFTER ${op} ON ${t.table}
+            WHEN NOT EXISTS (SELECT 1 FROM sync_mute)
+            BEGIN
+              ${body}
+            END;
+          `);
+        }
+      }
+      // 지금 행 전체를 한 번 올린다(backfill). 기본 항목도 보낸다(이름·숨김을 서버에 남김).
+      await tx.exec(`
+        INSERT OR IGNORE INTO sync_dirty (kind, key, rev) SELECT 'item', id, 1 FROM item;
+        INSERT OR IGNORE INTO sync_dirty (kind, key, rev) SELECT 'entry', id, 1 FROM entry;
+        INSERT OR IGNORE INTO sync_dirty (kind, key, rev) SELECT 'goal', local_date || '|' || item_id, 1 FROM plan_v3;
+        INSERT OR IGNORE INTO sync_dirty (kind, key, rev) SELECT 'block', id, 1 FROM block;
+        DELETE FROM sync_queue WHERE kind = 'block';
+      `);
+      // 옛 /sync/blocks는 새 모양 블록을 받지 못한다. 새 경로가 위에서 다시 올린다(외부 검토 2).
+    },
+  },
 ];
+
+/*
+ * v8 동기화 트리거(얼림). 행이 바뀌면 그 문서의 키를 sync_dirty에 적고 rev를 올린다.
+ * 멈춤·뽀모도로는 기록 문서의 일부라 기록 키를 적는다. 목표 키는 'YYYY-MM-DD|item_id'.
+ *
+ *   쓰기 ─▶ 트리거(sync_mute가 비었을 때만) ─▶ sync_dirty(kind, key, rev+1) ─▶ sync/dirty.ts가 보냄
+ */
+const V8_TRIGGERS = [
+  { table: 'item', kind: 'item', key: '$.id' },
+  { table: 'entry', kind: 'entry', key: '$.id' },
+  { table: 'pause', kind: 'entry', key: '$.entry_id' },
+  { table: 'pomodoro', kind: 'entry', key: '$.entry_id' },
+  { table: 'plan_v3', kind: 'goal', key: "$.local_date || '|' || $.item_id" },
+  { table: 'block', kind: 'block', key: '$.id' },
+] as const;
 
 // v6 이전에 쓰는 옛 카테고리 → 항목(F2, 얼림).
 const V6_CATEGORY_ITEM: Record<string, string> = {

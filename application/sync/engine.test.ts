@@ -235,7 +235,7 @@ describe('동기화 큐', () => {
     expect(await queueIds()).toEqual([]);
   });
 
-  it('(v6) 새 모양 블록(item_id·밀리초)은 서버가 받게 될 W2까지 보내지 않고 큐에 남긴다', async () => {
+  it('(W2) 새 모양 블록은 옛 큐에 넣지 않는다(sync_dirty → /sync2/blocks)', async () => {
     const { db, server, engine, queueIds } = await setup();
     await saveBlock(db, newBlock({
       id: 'b2',
@@ -252,7 +252,7 @@ describe('동기화 큐', () => {
     }));
     await engine.requestSync();
     expect(server.calls.map((c) => c.path)).not.toContain('/sync/blocks');
-    expect((await queueIds()).length).toBe(1);
+    expect(await queueIds()).toEqual([]);
   });
 
   it('같은 이벤트 id는 한 번만 큐에 들어간다', async () => {

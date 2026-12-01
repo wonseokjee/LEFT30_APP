@@ -96,13 +96,12 @@ describe('블록 저장 (E1)', () => {
     expect((await blocksBetween(db, t('2026-10-21T06:00:00.000Z'), t('2026-10-21T06:30:00.000Z'))).map((b) => b.id)).toEqual(['p1']);
     expect(await blocksBetween(db, t('2026-10-21T07:00:00.000Z'), t('2026-10-21T08:00:00.000Z'))).toEqual([]);
 
-    // 지우기는 deleted=true 저장. 조회에서 빠지고 큐에는 지운 스냅숏이 간다.
+    // 지우기는 deleted=true 저장. 조회에서 빠지고, 서버로는 sync_dirty가 보낸다(W2, 옛 큐에는 넣지 않음).
     await saveBlock(db, newBlock({ ...base, deleted: true, client_updated_at: '2026-10-21T01:00:00.000Z' }));
     expect((await blocksBetween(db, t('2026-10-21T00:00:00.000Z'), t('2026-10-22T00:00:00.000Z'))).map((b) => b.id)).toEqual(['p2']);
     expect(await getBlock(db, 'p1')).toMatchObject({ deleted: true });
-    const queued = await db.all<{ kind: string; payload: string }>('SELECT kind, payload FROM sync_queue ORDER BY id');
-    expect(queued.map((q) => q.kind)).toEqual(['block', 'block', 'block']);
-    expect(JSON.parse(queued[2].payload)).toMatchObject({ id: 'p1', item_id: 'work', deleted: true });
+    expect(await db.all("SELECT kind FROM sync_queue WHERE kind = 'block'")).toEqual([]);
+    expect(await db.all("SELECT key FROM sync_dirty WHERE kind = 'block' ORDER BY key")).toEqual([{ key: 'p1' }, { key: 'p2' }]);
   });
 
   it('회원탈퇴 정리에서 블록도 지운다', async () => {
