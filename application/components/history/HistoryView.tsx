@@ -3,7 +3,7 @@ import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Text } from '@/components/ui/Text';
 import Calendar from '@/components/history/Calendar';
-import CatStrip, { STRIP_H } from '@/components/home/CatStrip';
+import { STRIP_H } from '@/components/home/CatStrip';
 import { deviceTz, localParts, MINUTE_MS } from '@/lib/localTime';
 import { durationText } from '@/record/timerHome';
 import {
@@ -28,10 +28,9 @@ import { useAppStore } from '@/store/appStore';
 import { makeStyles } from '@/theme/theme';
 
 /*
- * 지난 기록(timer-modes CEO 5, visual 4.3g K1~K12). 시간표 오른쪽 위 [지난 기록]으로 들어온다.
+ * 지난 기록(timer-modes CEO 5, visual 4.3g K1~K13). 시간표 탭 위쪽 [오늘 | 지난 기록]의 지난 기록(K13).
  *
- *   ‹ 지난 기록
- *   [날짜별 | 주간 | 월간]                 ← 늘 날짜별로 열림(K4)
+ *   [날짜별 | 주간 | 월간]                 ← 지난 기록으로 올 때마다 날짜별(K4, 위쪽 탭을 바꾸면 새로 그려짐)
  *   날짜별: 11/27 (오늘) [▓▓ ▒▒▒  ] 공부 0:40   ← 줄 누르면 그날 자세히
  *           11/1~11/20 기록 없음               ← 아래로 내리면 앞 기록 날로 건너뛰며 더 읽음(R41)
  *   주간·월간: ‹ 기간 › / 타이머 공부 합계 / 평균·공부한 날 / 달력 / 공부 아래 항목별(K3)
@@ -47,7 +46,7 @@ const TABS: [Tab, string][] = [
   ['month', '월간'],
 ];
 
-export default function HistoryScreen() {
+export default function HistoryView() {
   const styles = useStyles();
   const router = useRouter();
   const [tab, setTab] = useState<Tab>('day');
@@ -67,11 +66,6 @@ export default function HistoryScreen() {
 
   return (
     <View style={styles.container}>
-      <Pressable style={styles.back} onPress={() => router.back()} accessibilityRole='button' accessibilityLabel='뒤로, 시간표'>
-        <Text style={styles.backText} maxFontSizeMultiplier={MAX_SCALE}>
-          ‹ 지난 기록
-        </Text>
-      </Pressable>
       <View style={styles.tabs} accessibilityRole='tablist'>
         {TABS.map(([key, label]) => (
           <Pressable
@@ -92,7 +86,6 @@ export default function HistoryScreen() {
       ) : (
         <Period key={tab} unit={tab} tz={tz} now={now} today={today} onOpen={openDay} />
       )}
-      <CatStrip from='left' />
     </View>
   );
 }
@@ -396,8 +389,6 @@ const useStyles = makeStyles((t) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: t.wall },
     flex: { flex: 1 },
-    back: { height: 48, justifyContent: 'center', paddingHorizontal: 16 },
-    backText: { color: t.text, fontSize: 17 },
     tabs: { flexDirection: 'row', gap: 6, paddingHorizontal: 16, marginBottom: 8 },
     tab: { flex: 1, height: 48, borderRadius: 8, borderWidth: 1, borderColor: t.border, backgroundColor: t.cell, alignItems: 'center', justifyContent: 'center' },
     tabOn: { borderWidth: 2, borderColor: t.text },

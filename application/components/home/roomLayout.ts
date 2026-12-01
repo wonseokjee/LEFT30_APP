@@ -3,6 +3,7 @@
  * 모든 값은 dp. 기준 폰 393dp 폭에서 시안과 같은 값이 나오고, 다른 폭은 폭에 비례한다(G7).
  *
  *   ┌──────────────────────┐  날짜(위 왼쪽)
+ *   │ ▭ 낮은 발판   높은 발판 ▭│  벽 발판 2개(2026-11-30 D19, 4.1)
  *   │ 다음 30분 기록 알림까지│  라벨: 오른쪽 끝 = 숫자 고정선
  *   │ 12:41          🐈     │  숫자 칸 아래 끝 = 책상 윗면(G5), 고양이는 윗면 오른쪽
  *   │ ▔▔▔▔▔ 책상 ▔▔▔▔▔▔▔   │  뒷다리 끝 = 바닥선 바로 아래
@@ -26,6 +27,13 @@ const DESK_SEAT_Y = 212;
 const DESK_BACK_LEG_Y = 628;
 const DESK_BODY_W = 1441;
 const DESK_BOX_393 = 370;
+const DESK_BODY_LEFT = 166; // 책상 그림에서 보이는 왼쪽 끝 x
+
+// 벽 발판(wall-step-light.png = v8 SVG를 보이는 판만 잘라 PNG로, 735×119). 윗면 = 그림 y6. 보이는 길이 110 × k.
+const STEP_SRC_W = 735;
+const STEP_SRC_H = 119;
+const STEP_TOP_Y = 6;
+const STEP_LEN_393 = 110;
 
 // 주아 숫자 글자 폭(1000 기준). 칸 폭은 가장 넓은 4(628)보다 조금 넓은 0.63em(G4).
 export const JUA_ADV: Record<string, number> = { 0: 612, 1: 411, 2: 585, 3: 550, 4: 628, 5: 577, 6: 618, 7: 605, 8: 581, 9: 589 };
@@ -48,7 +56,10 @@ export type RoomLayout = {
   surfaceY: number; // 숫자 칸 아래 끝·고양이 발
   num: number; // 큰 숫자 글자 크기
   numRight: number; // 큰 숫자 오른쪽 끝 고정선(초 자리가 늘 같은 곳, 2026-11-30)
-  cat: { left: number; height: number; sleepHeight: number };
+  // 책상 위 고양이 자리: 기준점(catPose.ts anchor)을 놓는 점. 책상 왼쪽 끝(숫자가 오른쪽에 붙어 빈 곳).
+  catSpot: { x: number; y: number };
+  // 벽 발판 두 개(4.1, 2026-11-30): 그림 상자와 고양이가 앉을 윗면 가운데.
+  steps: { left: number; top: number; width: number; height: number; spot: { x: number; y: number } }[];
   buttonTop: number;
   linesBottom: number; // 줄 묶음 아래 끝(위에서부터). 묶음은 이 선에서 위로 쌓인다
 };
@@ -73,6 +84,16 @@ export function roomLayout(width: number, height: number): RoomLayout {
   const surfaceY = Math.round(deskTop + (DESK_SEAT_Y - DESK_TOP_Y) * ds); // 윗면 안쪽
 
   const num = Math.min(NUM_MAX, Math.round(NUM_393 * k));
+  const numTop = surfaceY - 0.8 * num; // 숫자 칸 위 끝(주아 위 0.8em)
+  const deskBodyLeft = desk.left + DESK_BODY_LEFT * ds;
+  const ss = (STEP_LEN_393 * k) / STEP_SRC_W;
+  const step = (cx: number, top: number) => ({
+    left: cx - (STEP_SRC_W * ss) / 2,
+    top: top - STEP_TOP_Y * ss,
+    width: STEP_SRC_W * ss,
+    height: STEP_SRC_H * ss,
+    spot: { x: cx, y: top + 2 * k },
+  });
   const buttonTop = height - TAB_GAP - BUTTON_H;
   return {
     k,
@@ -84,7 +105,14 @@ export function roomLayout(width: number, height: number): RoomLayout {
     // 오른쪽 끝 = 예전 왼쪽 맞춤 때 시:분:초 8칸이 끝나던 자리. 칸이 늘면 숫자는 왼쪽으로 자란다.
     numRight: SIDE * k - (num * (DIGIT_EM - 0.56)) / 2 + numWidth('00:00:00', num),
     // 고양이는 책상 왼쪽 끝(숫자가 오른쪽에 붙어 왼쪽이 빈다). 시 자리를 가려도 된다(G23).
-    cat: { left: 10 * k, height: 70 * k, sleepHeight: 52 * k },
+    // x는 앉아 지켜봄 그림이 예전 자리(왼쪽 10)에 오게 기준점을 둔 값, y는 윗면 안쪽 + 4(시안 SURF + 4k).
+    catSpot: { x: 63 * k, y: surfaceY + 4 * k },
+    steps: [
+      // 낮은 발판(왼쪽): 책상 왼쪽 끝 + 75, 숫자 칸 위 끝 − 85. 날짜와 라벨 사이 빈 벽.
+      step(deskBodyLeft + 75 * k, numTop - 85 * k),
+      // 높은 발판(오른쪽): 화면 폭 − 95, 숫자 칸 위 끝 − 175. 앉은 고양이 머리가 날짜 줄 아래에 머물게 44 + 64 이상.
+      step(width - 95 * k, Math.max(44 + 64 * k, numTop - 175 * k)),
+    ],
     buttonTop,
     linesBottom: buttonTop - LINES_GAP,
   };

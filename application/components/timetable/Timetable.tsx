@@ -104,14 +104,6 @@ export default function Timetable() {
 
   return (
     <View style={styles.container}>
-      {/* 오른쪽 위 버튼 하나(CEO 5 D6·D9, visual 4.3g) */}
-      <View style={styles.top}>
-        <Pressable style={styles.historyButton} onPress={() => router.push('/history')} accessibilityRole='button'>
-          <Text style={styles.historyText} maxFontSizeMultiplier={MAX_SCALE}>
-            지난 기록
-          </Text>
-        </Pressable>
-      </View>
       <View style={styles.header}>
         <View style={{ width: LABEL_WIDTH }} />
         <Text style={styles.headerText} maxFontSizeMultiplier={MAX_SCALE}>
@@ -132,9 +124,6 @@ const useStyles = makeStyles((t) =>
     center: { alignItems: 'center', justifyContent: 'center', gap: 4 },
     retry: { marginTop: 12, minHeight: 48, paddingHorizontal: 24, borderRadius: 24, borderWidth: 1.5, borderColor: t.border, justifyContent: 'center' },
     retryText: { color: t.text, fontSize: 17 },
-    top: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 8 },
-    historyButton: { minHeight: 48, paddingHorizontal: 12, justifyContent: 'center' },
-    historyText: { color: t.text, fontSize: 17 },
     header: { flexDirection: 'row', paddingHorizontal: 16, paddingBottom: 12, gap: 8 },
     headerText: { flex: 1, color: t.sub, fontSize: 13, textAlign: 'center' },
     headerOn: { color: t.text },

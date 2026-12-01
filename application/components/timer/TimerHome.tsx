@@ -61,18 +61,19 @@ import { syncOngoing } from '@/notifications/ongoingTask';
 import { makeStyles, useTheme } from '@/theme/theme';
 import ForgotSheet, { when } from './ForgotSheet';
 import { MAX_SCALE } from './sheetStyle';
+import { catBox } from '@/components/home/catPose';
 import TimerStartSheet from './TimerStartSheet';
 
 // 주아 글꼴 위 800 / 아래 200(1000 기준). 줄 높이 = 글자 크기면 숫자 아래 끝(기준선)은 위에서 0.8.
 const JUA_ASCENT = 0.8;
 const ROOM = { light: require('@/assets/room/room-light.jpg'), dark: require('@/assets/room/room-dark.jpg') };
 const DESK = require('@/assets/room/desk-light.png'); // 밤 책상은 아직 없다(밝은 가구 먼저, README)
+const STEP = require('@/assets/room/wall-step-light.png'); // 벽 발판(4.1, 2026-11-30). 밤 그림은 아직 없다
 const CAT = {
   sit_watch: require('@/assets/cat/calico_sit_watch.png'),
   loaf: require('@/assets/cat/calico_loaf.png'),
   sleep: require('@/assets/cat/calico_sleep.png'),
 };
-const CAT_RATIO = { sit_watch: 1392 / 1130, loaf: 1545 / 1018, sleep: 1392 / 1130 };
 
 // "계속"을 누른 세션은 앱이 살아 있는 동안 다시 묻지 않는다(D11).
 const forgotAsked = new Set<string>();
@@ -279,21 +280,26 @@ export default function TimerHome({ showBars }: { showBars: boolean }) {
           <Text style={[styles.date, { left: 22 * L.k }]} maxFontSizeMultiplier={MAX_SCALE}>
             {homeDate(now, deviceTz())}
           </Text>
+          {L.steps.map((st, i) => (
+            <Image
+              key={i}
+              source={STEP}
+              style={[styles.abs, { left: st.left, top: st.top, width: st.width, height: st.height }]}
+            />
+          ))}
           <Image source={DESK} style={[styles.abs, L.desk]} />
           <BigNumber L={L} text={bigText} label={label} speech={speech} />
-          <Image
-            source={CAT[pose]}
-            style={[
-              styles.abs,
-              {
-                left: L.cat.left,
-                height: pose === 'sleep' ? L.cat.sleepHeight : L.cat.height,
-                width: (pose === 'sleep' ? L.cat.sleepHeight : L.cat.height) * CAT_RATIO[pose],
-                top: L.surfaceY - (pose === 'sleep' ? L.cat.sleepHeight : L.cat.height) + 4 * L.k,
-              },
-            ]}
-            accessibilityIgnoresInvertColors
-          />
+          {(() => {
+            // 포즈표(5.2)의 크기·기준점으로 책상 위 자리에 놓는다.
+            const c = catBox(pose, L.catSpot.x, L.catSpot.y, L.k);
+            return (
+              <Image
+                source={CAT[pose]}
+                style={[styles.abs, { left: c.left, top: c.top, width: c.width, height: c.height }]}
+                accessibilityIgnoresInvertColors
+              />
+            );
+          })()}
 
           {/* 줄 묶음: 아래 끝 = 버튼 위 16, 위로 쌓인다(J13) */}
           <View style={[styles.lines, { bottom: size!.h - L.linesBottom }]}>
