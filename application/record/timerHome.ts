@@ -95,6 +95,7 @@ export type TimerView = {
   seconds: number; // 큰 숫자: 이번 집중, 휴식 중에는 이번 휴식(CEO 4 S1·S2)
   focusMs: number; // 이번 세션 집중(정지 줄·바닥 줄과 같은 계산)
   label: string; // 숫자 위 줄(CEO 4 결과 표)
+  name: string; // 라벨 안 항목 이름. 넘치면 이것만 줄인다(J3)
   speech: string; // 화면 읽기
   paused: boolean;
   resting: boolean; // 큰 숫자가 휴식인지(일시정지·뽀모도로 휴식)
@@ -128,7 +129,7 @@ export function timerView(r: Running, itemName: string, now: number): TimerView 
   const paused = open !== null;
   const ended = !paused && entry.planned_end_at !== null && now >= entry.planned_end_at;
   const focusSec = Math.floor(focusMs / 1000);
-  const base = { focusMs, paused, ended, restStart: null, phaseEnd: null };
+  const base = { focusMs, paused, ended, restStart: null, phaseEnd: null, name: itemName };
 
   if (entry.how === 'pomodoro' && r.pomodoro) {
     const rounds = r.pomodoro.rounds;

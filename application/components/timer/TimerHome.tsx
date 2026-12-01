@@ -12,6 +12,7 @@ import {
   lastDigitShift,
   numWidth,
   roomLayout,
+  SIDE,
   type RoomLayout,
 } from '@/components/home/roomLayout';
 import { deviceTz, localParts } from '@/lib/localTime';
@@ -288,7 +289,7 @@ export default function TimerHome({ showBars }: { showBars: boolean }) {
             />
           ))}
           <Image source={DESK} style={[styles.abs, L.desk]} />
-          <BigNumber L={L} text={bigText} label={label} speech={speech} />
+          <BigNumber L={L} text={bigText} label={label} name={view?.name} speech={speech} />
           {(() => {
             // 포즈표(5.2)의 크기·기준점으로 책상 위 자리에 놓는다.
             const c = catBox(pose, L.catSpot.x, L.catSpot.y, L.k);
@@ -435,24 +436,21 @@ async function loadToday(db: Db, r: Running | null): Promise<Today> {
  * 끝 숫자만 칸 오른쪽으로 절반쯤 옮기고, 라벨은 고정선에 오른쪽 끝을 맞춰 매초 움직이지 않는다.
  * 큰 숫자는 폰 글자 크기를 따르지 않는다(8칸이 1.3배면 화면 밖, J7). 휴식 중에도 같은 색(J4).
  */
-function BigNumber(p: { L: RoomLayout; text: string; label: string; speech: string }) {
+function BigNumber(p: { L: RoomLayout; text: string; label: string; name?: string; speech: string }) {
   const styles = useStyles();
   const { num } = p.L;
   const chars = [...p.text];
   const line = labelLine(p.text, num);
+  // 라벨은 한 줄, 오른쪽 끝 = 고정선, 왼쪽 끝은 화면 여백 26을 넘지 않는다(J3).
+  const boxLeft = p.L.numRight - numWidth(p.text, num);
+  const labelWidth = Math.max(0, boxLeft + line - SIDE * p.L.k);
   return (
     <View
       style={[styles.abs, { left: p.L.numRight - numWidth(p.text, num), top: p.L.surfaceY - JUA_ASCENT * num - 26 }]}
       accessible
       accessibilityLabel={p.speech}
     >
-      <Text
-        style={[styles.label, { position: 'absolute', top: 0, right: undefined, width: 300, left: line - 300, textAlign: 'right' }]}
-        numberOfLines={1}
-        maxFontSizeMultiplier={MAX_SCALE}
-      >
-        {p.label}
-      </Text>
+      <LabelLine label={p.label} name={p.name} right={line} width={labelWidth} />
       <View style={[styles.numRow, { marginTop: 26, height: num }]}>
         {chars.map((ch, i) => (
           <Text
@@ -478,6 +476,43 @@ function BigNumber(p: { L: RoomLayout; text: string; label: string; speech: stri
 }
 
 // 네모 버튼(J13): 가로를 반씩, 높이 52, 모서리 12, 글자 18. 꺼진 버튼은 같은 모양 38% 흐림(J14).
+/*
+ * 라벨 한 줄(J3): 넘치면 항목 이름 끝만 "…"으로 줄이고 상태·방식·바퀴·남은 시간·멈춘 시간은 늘 보인다.
+ *   [앞 글자][이름(줄어듦)][뒤 글자]   ← 오른쪽 맞춤, 폭 = 고정선 − 화면 여백
+ * 이름이 라벨에 없으면(대기 라벨) 통째로 한 줄.
+ */
+function LabelLine(p: { label: string; name?: string; right: number; width: number }) {
+  const styles = useStyles();
+  const at = p.name ? p.label.indexOf(p.name) : -1;
+  const box = { position: 'absolute' as const, top: 0, left: p.right - p.width, width: p.width };
+  if (at < 0 || !p.name) {
+    return (
+      <Text style={[styles.label, box, { textAlign: 'right' }]} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
+        {p.label}
+      </Text>
+    );
+  }
+  const before = p.label.slice(0, at);
+  const after = p.label.slice(at + p.name.length);
+  return (
+    <View style={[box, styles.labelRow]}>
+      {before !== '' && (
+        <Text style={[styles.label, styles.noShrink]} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
+          {before}
+        </Text>
+      )}
+      <Text style={[styles.label, styles.shrink]} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
+        {p.name}
+      </Text>
+      {after !== '' && (
+        <Text style={[styles.label, styles.noShrink]} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
+          {after}
+        </Text>
+      )}
+    </View>
+  );
+}
+
 function Btn(p: { label: string; onPress: () => void; fill?: boolean; disabled?: boolean; a11y?: string }) {
   const styles = useStyles();
   return (
@@ -502,6 +537,9 @@ const useStyles = makeStyles((t) =>
     abs: { position: 'absolute' },
     date: { position: 'absolute', top: 16, color: t.sub, fontSize: 14, lineHeight: 20 },
     label: { color: t.sub, fontSize: 14, lineHeight: 20 },
+    labelRow: { flexDirection: 'row', justifyContent: 'flex-end' },
+    shrink: { flexShrink: 1 },
+    noShrink: { flexShrink: 0 },
     numRow: { flexDirection: 'row', alignItems: 'flex-end' },
     num: { color: t.text, textAlign: 'center', includeFontPadding: false },
     lines: { position: 'absolute', left: 26, right: 26 },

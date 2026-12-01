@@ -19,13 +19,14 @@ export const ROOM_W = 1024;
 export const ROOM_H = 1536;
 export const FLOOR_RATIO = 0.63;
 
-// 책상 그림(원본 1774×887 기준 좌표): 윗면 y183, 윗면 안쪽 y212, 뒷다리 끝 y628, 책상 가로 166~1607(1441).
+// 책상 v7(desk-light-front-v7, 원본 1774×968 기준 좌표, J12): 윗면 y181, 윗면 안쪽 y205, 뒷다리 끝 y762, 가로 166~1610(1444).
+// 앱 파일은 같은 비율로 줄인 1365×745다(좌표는 원본 기준 그대로 씀).
 const DESK_SRC_W = 1774;
-const DESK_SRC_H = 887;
-const DESK_TOP_Y = 183;
-const DESK_SEAT_Y = 212;
-const DESK_BACK_LEG_Y = 628;
-const DESK_BODY_W = 1441;
+const DESK_SRC_H = 968;
+const DESK_TOP_Y = 181;
+const DESK_SEAT_Y = 205;
+const DESK_BACK_LEG_Y = 762;
+const DESK_BODY_W = 1444;
 const DESK_BOX_393 = 370;
 const DESK_BODY_LEFT = 166; // 책상 그림에서 보이는 왼쪽 끝 x
 
