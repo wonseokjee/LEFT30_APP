@@ -17,6 +17,7 @@ import {
   phaseKey,
   stopLine,
   studyByItem,
+  sessionLine,
   studyLine,
   timerView,
   todayStudy,
@@ -51,7 +52,7 @@ describe('(T5) 큰 숫자 형식', () => {
 });
 
 describe('(T5) 진행 중 숫자와 라벨', () => {
-  it('스톱워치: 큰 숫자는 이번 집중, 일시정지하면 이번 휴식과 "휴식 중 · 멈춤" 라벨(S1·S2)', async () => {
+  it('스톱워치: 큰 숫자는 이번 집중, 일시정지하면 멈춘 집중 그대로와 "휴식 중 · TOEIC" 라벨(S1, J15)', async () => {
     const db = await setup();
     await startTimer(db, { kind: 'stopwatch', itemId: 'focus', now: T0, tz: TZ });
     let v = timerView((await readRunning(db))!, 'TOEIC', T0 + 83 * MIN);
@@ -59,9 +60,9 @@ describe('(T5) 진행 중 숫자와 라벨', () => {
     await pauseTimer(db, T0 + 42 * MIN + 10_000);
     v = timerView((await readRunning(db))!, 'TOEIC', T0 + 45 * MIN + 35_000);
     expect([v.seconds, v.label, v.speech, v.resting]).toEqual([
-      3 * 60 + 25,
-      '휴식 중 · TOEIC 00:42:10에서 멈춤',
-      '휴식 3분째, 집중 42분에서 멈춤',
+      42 * 60 + 10,
+      '휴식 중 · TOEIC',
+      '휴식 중, 집중 42분에서 멈춤',
       true,
     ]);
     expect(v.restStart).toBe(T0 + 42 * MIN + 10_000);
@@ -80,7 +81,7 @@ describe('(T5) 진행 중 숫자와 라벨', () => {
     expect(timerView(r, 'TOEIC', T0 + 61 * MIN)).toMatchObject({ seconds: 60 * 60, ended: true, phase: 'done' });
   });
 
-  it('뽀모도로: 집중 단계는 이번 집중, 휴식 단계는 휴식 시작부터 세고, 휴식 중 멈춤은 이어서 센다', async () => {
+  it('뽀모도로: 큰 숫자는 늘 이번 집중, 휴식 단계·휴식 중 멈춤에는 멈춘 집중(J15)', async () => {
     const db = await setup();
     await startTimer(db, { kind: 'pomodoro', itemId: 'focus', now: T0, tz: TZ, pomodoro: { focus_min: 25, break_min: 5, rounds: 4 } });
     let r = (await readRunning(db))!;
@@ -91,15 +92,16 @@ describe('(T5) 진행 중 숫자와 라벨', () => {
       round: 2,
     });
     const brk = timerView(r, 'TOEIC', T0 + 57 * MIN);
-    expect(brk).toMatchObject({ seconds: 2 * 60, label: '휴식 중 · TOEIC · 2/4바퀴 · 3분 남음', speech: '휴식 2분째, 3분 남음', resting: true, phase: 'break' });
+    expect(brk).toMatchObject({ seconds: 50 * 60, label: '휴식 중 · TOEIC · 2/4바퀴 · 3분 남음', speech: '휴식 중, 3분 남음, 집중 50분에서 멈춤', resting: true, phase: 'break', restStart: T0 + 55 * MIN });
     expect(phaseKey(brk)).toBe('break:2');
     // 라벨의 남은 분이 바뀌어도 단계 열쇠는 같다(고정 알림을 1분마다 다시 걸지 않음)
     expect(phaseKey(timerView(r, 'TOEIC', T0 + 58 * MIN))).toBe('break:2');
     await pauseTimer(db, T0 + 57 * MIN);
     r = (await readRunning(db))!;
     expect(timerView(r, 'TOEIC', T0 + 61 * MIN)).toMatchObject({
-      seconds: 6 * 60, // 휴식 단계 시작(55분)부터
+      seconds: 50 * 60, // 두 바퀴 집중 25 + 25에서 멈춤
       label: '휴식 중 · TOEIC · 2/4바퀴 · 멈춤',
+      restStart: T0 + 55 * MIN,
       phase: 'paused',
     });
     await resumeTimer(db, T0 + 61 * MIN);
@@ -227,9 +229,23 @@ describe('(CEO 4) 오늘 타이머 공부·휴식', () => {
     expect(studyByItem(rows, T0 + 80 * MIN, [T0 + 10 * MIN, DAY[1]]).get(toeic.id)).toBe(20 * MIN);
   });
 
-  it('바닥 줄과 화면 읽기, 자정을 넘긴 세션은 "(0시부터)"(J2·J9·S9)', () => {
+  it('바닥 줄 양쪽 정렬과 화면 읽기, 자정을 넘긴 세션은 "(0시부터)"(J16·J9·S9)', () => {
     const t = { focusMs: (2 * 3600 + 35 * 60 + 20) * 1000, restMs: (12 * 60 + 5) * 1000 };
-    expect(studyLine(t, false)).toEqual({ text: '타이머 공부 02:35:20 · 휴식 00:12:05', speech: '타이머 공부 2시간 35분, 휴식 12분' });
-    expect(studyLine({ focusMs: 5 * MIN, restMs: 0 }, true).text).toBe('타이머 공부(0시부터) 00:05:00 · 휴식 00:00:00');
+    // 정지 줄 2줄(J6·J16): 왼쪽 타이머 공부, 오른쪽 휴식
+    expect(studyLine(t, false)).toEqual({ before: '타이머 공부 02:35:20', name: '', after: '', right: '휴식 00:12:05', speech: '타이머 공부 2시간 35분, 휴식 12분' });
+    expect(studyLine({ focusMs: 5 * MIN, restMs: 0 }, true).before).toBe('타이머 공부(0시부터) 00:05:00');
+    // 진행 중(J16): 왼쪽 이번 세션, 오른쪽은 공부 중 타이머 공부, 휴식 중 휴식
+    expect(sessionLine('TOEIC', 42 * MIN + 10_000, t, false, false)).toEqual({
+      before: '이번 ',
+      name: 'TOEIC',
+      after: ' 00:42:10',
+      right: '타이머 공부 02:35:20',
+      speech: '이번 TOEIC 42분, 타이머 공부 2시간 35분',
+    });
+    expect(sessionLine('TOEIC', 42 * MIN + 10_000, { focusMs: t.focusMs, restMs: 15 * MIN + 30_000 }, true, false)).toMatchObject({
+      right: '휴식 00:15:30',
+      speech: '이번 TOEIC 42분, 휴식 15분',
+    });
+    expect(sessionLine('TOEIC', 5 * MIN, t, false, true).right).toBe('타이머 공부(0시부터) 02:35:20');
   });
 });

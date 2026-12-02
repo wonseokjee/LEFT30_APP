@@ -6,12 +6,12 @@ import { create } from 'zustand';
  * 낮/밤 색(left30-visual.md 6절, D15·D24·G10·G11). 화면은 색 값을 직접 쓰지 않고 이 이름을 쓴다.
  *
  *  이름        낮         밤(임시, G10)   쓰는 곳
- *  wall       #F3E2D0    #3B3734        방 벽(배경 그림이 없는 화면의 바탕)
- *  floor      #D2BDAB    #5C524C        방 바닥
+ *  wall       #F7ECE0    #3B3734        방 벽(배경 그림이 없는 화면의 바탕)
+ *  floor      #E2D4C8    #5C524C        방 바닥
  *  text       #5A4030    #F3E8DC        본문, 큰 숫자
  *  sub        #765642    #CDBEAF        보조 글자(낮은 벽 위에서만, 바닥 위 작은 글자는 text)
  *  acc        #4E4842    #D6CEC6        강조(임시 중립): 켜진 버튼·고른 칸은 채움, 막대
- *  onAcc      #F3E2D0    #3B3734        강조 채움 위 글자(벽색)
+ *  onAcc      #F7ECE0    #3B3734        강조 채움 위 글자(벽색)
  *  border     #8A705E    #A39385        벽·시트 위 테두리
  *  floorBorder #5A4030   #F3E8DC        바닥 위 테두리 버튼(G11)
  *
@@ -40,12 +40,12 @@ export type Theme = {
 
 export const LIGHT: Theme = {
   dark: false,
-  wall: '#F3E2D0',
-  floor: '#D2BDAB',
+  wall: '#F7ECE0',
+  floor: '#E2D4C8',
   text: '#5A4030',
   sub: '#765642',
   acc: '#4E4842',
-  onAcc: '#F3E2D0',
+  onAcc: '#F7ECE0',
   border: '#8A705E',
   floorBorder: '#5A4030',
   track: 'rgba(120,90,70,0.18)',

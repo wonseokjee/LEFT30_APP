@@ -9,8 +9,8 @@ import { activeMs, openPause, pomodoroPhase, type PomodoroCfg, type Running } fr
  * 홈 타이머 화면 계산(T5, left30-visual.md 4.1·4.3c, timer-modes HOME·CONTROL·FORGOT).
  *
  *  평소:     다음 30분 기록 알림까지            진행 중:   TOEIC · 타이머 · 18분 남음
- *            12:41                                      00:42:10                 ← 이번 집중(CEO 4)
- *            [시작] [정지(꺼짐)]                         타이머 공부 02:35:20 · 휴식 00:12:05
+ *            12:41                                      00:42:10                 ← 이번 집중(CEO 4), 휴식 중에는 멈춤(J15)
+ *            [시작] [정지(꺼짐)]                         이번 TOEIC 00:42:10   타이머 공부 02:35:20  ← 양쪽(J16)
  *                                                       [일시정지] [정지]
  *
  * 숫자 형식: 타이머는 늘 시:분:초(hmsText, S11). 30분 알림 남은 시간은 분:초(clockText). 화면 읽기는 늘 단위를 붙인다.
@@ -79,11 +79,6 @@ function speakMs(ms: number): string {
   return durationText(ms);
 }
 
-// "N분째"(휴식). 1분 미만도 1분째로 읽는다.
-function minutesInto(ms: number): string {
-  return `${Math.max(1, Math.floor(ms / MINUTE_MS))}분째`;
-}
-
 // "N분 남음"(올림). 라벨은 1분마다 바뀐다(고정 알림은 끝 시각을 쓴다, S8).
 function minutesLeft(ms: number): string {
   return `${Math.max(1, Math.ceil(ms / MINUTE_MS))}분 남음`;
@@ -92,13 +87,13 @@ function minutesLeft(ms: number): string {
 export type TimerPhase = 'focus' | 'break' | 'paused' | 'done';
 
 export type TimerView = {
-  seconds: number; // 큰 숫자: 이번 집중, 휴식 중에는 이번 휴식(CEO 4 S1·S2)
+  seconds: number; // 큰 숫자: 늘 이번 집중. 휴식 중에는 멈춰 있다(J15)
   focusMs: number; // 이번 세션 집중(정지 줄·바닥 줄과 같은 계산)
   label: string; // 숫자 위 줄(CEO 4 결과 표)
   name: string; // 라벨 안 항목 이름. 넘치면 이것만 줄인다(J3)
   speech: string; // 화면 읽기
   paused: boolean;
-  resting: boolean; // 큰 숫자가 휴식인지(일시정지·뽀모도로 휴식)
+  resting: boolean; // 휴식 중(일시정지·뽀모도로 휴식). 큰 숫자 70%(J17), 바닥 오른쪽 = 휴식(J16)
   ended: boolean; // 정한 끝에 닿음(끝 시트·끝 정리)
   phase: TimerPhase;
   round: number; // 뽀모도로 바퀴(1부터), 그 밖에는 0
@@ -116,9 +111,9 @@ export function runningInput(r: Running): StudyInput {
  *   스톱워치 진행    TOEIC · 스톱워치                    이번 집중
  *   타이머 진행      TOEIC · 타이머 · 18분 남음           이번 집중
  *   뽀모도로 집중    TOEIC · 뽀모도로 2/4바퀴 · 18분 남음  이번 집중
- *   뽀모도로 휴식    휴식 중 · TOEIC · 2/4바퀴 · 3분 남음  이번 휴식(휴식 단계 시작부터)
- *   일시정지         휴식 중 · TOEIC 00:42:10에서 멈춤     이번 휴식(멈춘 시각부터)
- *   휴식 중 멈춤     휴식 중 · TOEIC · 2/4바퀴 · 멈춤       이번 휴식(휴식 단계 시작부터 이어서)
+ *   뽀모도로 휴식    휴식 중 · TOEIC · 2/4바퀴 · 3분 남음  멈춘 이번 집중(J15)
+ *   일시정지         휴식 중 · TOEIC                      멈춘 이번 집중(J15)
+ *   휴식 중 멈춤     휴식 중 · TOEIC · 2/4바퀴 · 멈춤       멈춘 이번 집중(J15)
  *   끝에 닿음        멈춘 집중(끝 시트·끝 정리가 맡음)
  */
 export function timerView(r: Running, itemName: string, now: number): TimerView {
@@ -130,6 +125,7 @@ export function timerView(r: Running, itemName: string, now: number): TimerView 
   const ended = !paused && entry.planned_end_at !== null && now >= entry.planned_end_at;
   const focusSec = Math.floor(focusMs / 1000);
   const base = { focusMs, paused, ended, restStart: null, phaseEnd: null, name: itemName };
+  const stoppedAt = `휴식 중, 집중 ${speakMs(focusMs)}에서 멈춤`;
 
   if (entry.how === 'pomodoro' && r.pomodoro) {
     const rounds = r.pomodoro.rounds;
@@ -144,24 +140,20 @@ export function timerView(r: Running, itemName: string, now: number): TimerView 
       return { ...base, ended: true, seconds: focusSec, label: `${itemName} · ${KIND_LABEL.pomodoro} ${rr}`, speech: `집중 ${speakMs(focusMs)}, 끝`, resting: false, phase: 'done', round };
     }
     if (open && brk) {
-      const restMs = now - brk[0];
-      return { ...base, seconds: Math.floor(restMs / 1000), label: `휴식 중 · ${itemName} · ${rr} · 멈춤`, speech: `휴식 ${minutesInto(restMs)}`, resting: true, phase: 'paused', round, restStart: brk[0] };
+      return { ...base, seconds: focusSec, label: `휴식 중 · ${itemName} · ${rr} · 멈춤`, speech: stoppedAt, resting: true, phase: 'paused', round, restStart: brk[0] };
     }
     if (open) {
-      const restMs = now - open.start_at;
-      return { ...base, seconds: Math.floor(restMs / 1000), label: `휴식 중 · ${itemName} ${hmsText(focusSec)}에서 멈춤`, speech: `휴식 ${minutesInto(restMs)}, 집중 ${speakMs(focusMs)}에서 멈춤`, resting: true, phase: 'paused', round, restStart: open.start_at };
+      return { ...base, seconds: focusSec, label: `휴식 중 · ${itemName}`, speech: stoppedAt, resting: true, phase: 'paused', round, restStart: open.start_at };
     }
     if (ph.phase === 'break' && brk) {
-      const restMs = now - brk[0];
-      return { ...base, seconds: Math.floor(restMs / 1000), label: `휴식 중 · ${itemName} · ${rr} · ${minutesLeft(ph.remainingMs)}`, speech: `휴식 ${minutesInto(restMs)}, ${minutesLeft(ph.remainingMs)}`, resting: true, phase: 'break', round, restStart: brk[0], phaseEnd: now + ph.remainingMs };
+      return { ...base, seconds: focusSec, label: `휴식 중 · ${itemName} · ${rr} · ${minutesLeft(ph.remainingMs)}`, speech: `휴식 중, ${minutesLeft(ph.remainingMs)}, 집중 ${speakMs(focusMs)}에서 멈춤`, resting: true, phase: 'break', round, restStart: brk[0], phaseEnd: now + ph.remainingMs };
     }
     return { ...base, seconds: focusSec, label: `${itemName} · ${KIND_LABEL.pomodoro} ${rr} · ${minutesLeft(ph.remainingMs)}`, speech: `집중 ${speakMs(focusMs)}, 이번 바퀴 ${minutesLeft(ph.remainingMs)}`, resting: false, phase: 'focus', round, phaseEnd: now + ph.remainingMs };
   }
 
   const kind = entry.how === 'timer' && entry.planned_end_at !== null ? 'timer' : 'stopwatch';
   if (open) {
-    const restMs = now - open.start_at;
-    return { ...base, seconds: Math.floor(restMs / 1000), label: `휴식 중 · ${itemName} ${hmsText(focusSec)}에서 멈춤`, speech: `휴식 ${minutesInto(restMs)}, 집중 ${speakMs(focusMs)}에서 멈춤`, resting: true, phase: 'paused', round: 0, restStart: open.start_at };
+    return { ...base, seconds: focusSec, label: `휴식 중 · ${itemName}`, speech: stoppedAt, resting: true, phase: 'paused', round: 0, restStart: open.start_at };
   }
   if (kind === 'timer') {
     const planned = entry.planned_end_at!;
@@ -222,12 +214,39 @@ export function studyByItem(entries: TimelineEntry[], now: number, span: [number
   return ms;
 }
 
-// 바닥 줄(J2·J9·S9): "타이머 공부 02:35:20 · 휴식 00:12:05", 자정을 넘긴 세션이면 "타이머 공부(0시부터) …".
-export function studyLine(t: TodayStudy, sinceMidnight: boolean): { text: string; speech: string } {
-  const name = sinceMidnight ? '타이머 공부(0시부터)' : '타이머 공부';
+/*
+ * 바닥 줄(J16): 양쪽 정렬 한 줄. 왼쪽은 [앞][이름][뒤]로 나눠 넘치면 이름만 "…"으로 줄인다(J3).
+ *   진행 중:  이번 TOEIC 00:42:10                 타이머 공부 02:35:20   (휴식 중에는 오른쪽 = 휴식 00:15:30)
+ *   정지 줄:  타이머 공부 02:35:20                 휴식 00:15:30          (J6 2줄, 멈춘 값)
+ * 자정을 넘긴 세션이면 오늘 합계 이름에 "(0시부터)"(S9). 오늘 합계는 하루 몫, 왼쪽 세션 값은 세션 전체(큰 숫자와 같음).
+ */
+export type BottomLine = { before: string; name: string; after: string; right: string; speech: string };
+
+function todayName(base: string, sinceMidnight: boolean): string {
+  return sinceMidnight ? `${base}(0시부터)` : base;
+}
+
+export function sessionLine(itemName: string, sessionMs: number, t: TodayStudy, resting: boolean, sinceMidnight: boolean): BottomLine {
+  const study = todayName('타이머 공부', sinceMidnight);
+  const rest = todayName('휴식', sinceMidnight);
+  const [rName, rMs] = resting ? [rest, t.restMs] : [study, t.focusMs];
   return {
-    text: `${name} ${hmsText(t.focusMs / 1000)} · 휴식 ${hmsText(t.restMs / 1000)}`,
-    speech: `${name} ${speakMs(t.focusMs)}, 휴식 ${speakMs(t.restMs)}`,
+    before: '이번 ',
+    name: itemName,
+    after: ` ${hmsText(sessionMs / 1000)}`,
+    right: `${rName} ${hmsText(rMs / 1000)}`,
+    speech: `이번 ${itemName} ${speakMs(sessionMs)}, ${rName} ${speakMs(rMs)}`,
+  };
+}
+
+export function studyLine(t: TodayStudy, sinceMidnight: boolean): BottomLine {
+  const study = todayName('타이머 공부', sinceMidnight);
+  return {
+    before: `${study} ${hmsText(t.focusMs / 1000)}`,
+    name: '',
+    after: '',
+    right: `휴식 ${hmsText(t.restMs / 1000)}`,
+    speech: `${study} ${speakMs(t.focusMs)}, 휴식 ${speakMs(t.restMs)}`,
   };
 }
 

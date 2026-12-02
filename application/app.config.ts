@@ -50,7 +50,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         image: './assets/images/splash-cat.png',
         imageWidth: 160,
         resizeMode: 'contain',
-        backgroundColor: '#F3E2D0',
+        backgroundColor: '#F7ECE0',
         dark: { image: './assets/images/splash-cat.png', backgroundColor: '#3B3734' },
       },
     ],

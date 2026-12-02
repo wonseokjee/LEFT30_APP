@@ -33,12 +33,14 @@ import {
   nextPingSeconds,
   phaseKey,
   runningInput,
+  sessionLine,
   sessionStudy,
   STOP_LINE_MS,
   stopLine,
   studyLine,
   timerView,
   todayStudy,
+  type BottomLine,
   type IdleState,
   type TodayStudy,
 } from '@/record/timerHome';
@@ -99,7 +101,7 @@ async function loadAutoNote(db: Db): Promise<AutoNote | null> {
 }
 
 // 정지 뒤 5초 줄(J6): 1줄 "TOEIC 00:42:10 기록 · 정지 취소", 2줄 정지한 순간의 바닥 줄, 3줄 "30분 알림 다시 켬"
-type StopNote = { stopped: Stopped; text: string; study: { text: string; speech: string } | null; pingsBack: boolean };
+type StopNote = { stopped: Stopped; text: string; study: BottomLine | null; pingsBack: boolean };
 
 /*
  * 오늘 타이머 공부·휴식 캐시(CEO 4 S7 성능, eng 6 정정 4·6). DB는 앱을 열 때·타이머를 바꿀 때·현지 자정에만 읽고,
@@ -117,8 +119,8 @@ type Today = {
  * 홈 = 고양이 방(visual 4.1·4.3c·4.3f, 시안 room/home-desk.html). 방 그림이 화면 전체 배경이고,
  * 큰 숫자와 고양이는 책상 위, 줄 묶음과 네모 두 버튼은 바닥 아래쪽(J13).
  *   평소:    라벨 "다음 30분 기록 알림까지", 숫자 = 다음 알림까지, [시작] [정지(꺼짐)](J14), 줄 = 오늘 지금까지 막대
- *   진행 중: 라벨 CEO 4 표, 숫자 = 이번 집중(시:분:초), [일시정지] [정지], 줄 = "타이머 공부 … · 휴식 …"(J2)
- *   휴식 중: 숫자 = 이번 휴식(같은 색, J4), [다시 집중할게요] [정지](J5)
+ *   진행 중: 라벨 CEO 4 표, 숫자 = 이번 집중(시:분:초), [일시정지] [정지], 줄 = "이번 TOEIC …    타이머 공부 …"(J16)
+ *   휴식 중: 숫자 = 멈춘 이번 집중, 70%(J15·J17), 줄 오른쪽 = "휴식 …", [다시 집중할게요] [정지](J5)
  * [정지]는 확인 없이 바로 정지하고 5초 정지 줄(J6). 그 동안은 막대 자리에 보인다.
  */
 export default function TimerHome({ showBars }: { showBars: boolean }) {
@@ -263,15 +265,15 @@ export default function TimerHome({ showBars }: { showBars: boolean }) {
   const speech = view ? view.speech : `${idle.label}, ${clockSpeech(nextPingSeconds(now, deviceTz()))}`;
   const pose: keyof typeof CAT = view ? (view.resting ? 'sleep' : 'loaf') : idle.sleeping ? 'sleep' : 'sit_watch';
 
-  // 바닥 줄(J2): 오늘 합(진행 중 세션 뺀 것) + 진행 중 세션(메모리).
-  let line: { text: string; speech: string } | null = null;
-  if (running && today && today !== 'failed') {
+  // 바닥 줄(J16): 오늘 합(진행 중 세션 뺀 것) + 진행 중 세션(메모리).
+  let line: BottomLine | null = null;
+  if (view && running && today && today !== 'failed') {
     let sum = today.base;
     if (today.runningId === running.entry.id && today.runningCounts) {
       const s = sessionStudy(runningInput(running), now, today.day);
       sum = { focusMs: sum.focusMs + s.focusMs, restMs: sum.restMs + s.restMs };
     }
-    line = studyLine(sum, running.entry.start_at < today.day[0]);
+    line = sessionLine(view.name, view.focusMs, sum, view.resting, running.entry.start_at < today.day[0]);
   }
 
   return (
@@ -279,6 +281,8 @@ export default function TimerHome({ showBars }: { showBars: boolean }) {
       {L && (
         <>
           <Image source={t.dark ? ROOM.dark : ROOM.light} style={[styles.abs, L.room]} resizeMode='cover' />
+          {/* 낮 바탕 35% 밝게(visual 6절, 2026-12-02): room-light-v2.jpg가 오기 전까지 흰 덮개로 대신한다 */}
+          {!t.dark && <View style={[styles.abs, L.room, styles.lighten]} />}
           <Text style={[styles.date, { left: 22 * L.k }]} maxFontSizeMultiplier={MAX_SCALE}>
             {homeDate(now, deviceTz())}
           </Text>
@@ -290,7 +294,7 @@ export default function TimerHome({ showBars }: { showBars: boolean }) {
             />
           ))}
           <Image source={DESK} style={[styles.abs, L.desk]} />
-          <BigNumber L={L} text={bigText} label={label} name={view?.name} speech={speech} />
+          <BigNumber L={L} text={bigText} label={label} name={view?.name} speech={speech} dim={!!view?.resting} />
           {(() => {
             // 포즈표(5.2)의 크기·기준점으로 책상 위 자리에 놓는다.
             const at = catSpots(L, bigText).desk!;
@@ -314,11 +318,7 @@ export default function TimerHome({ showBars }: { showBars: boolean }) {
                   </Text>
                 </TouchableOpacity>
               ) : (
-                line && (
-                  <Text style={styles.lineText} maxFontSizeMultiplier={MAX_SCALE} accessibilityLabel={line.speech}>
-                    {line.text}
-                  </Text>
-                )
+                line && <SideLine line={line} />
               )
             ) : note ? (
               <View accessibilityLiveRegion='polite'>
@@ -332,11 +332,7 @@ export default function TimerHome({ showBars }: { showBars: boolean }) {
                     </Text>
                   </TouchableOpacity>
                 </View>
-                {note.study && (
-                  <Text style={styles.lineText} maxFontSizeMultiplier={MAX_SCALE} accessibilityLabel={note.study.speech}>
-                    {note.study.text}
-                  </Text>
-                )}
+                {note.study && <SideLine line={note.study} />}
                 {note.pingsBack && (
                   <Text style={styles.noteSmall} maxFontSizeMultiplier={MAX_SCALE}>
                     30분 알림 다시 켬
@@ -436,9 +432,9 @@ async function loadToday(db: Db, r: Running | null): Promise<Today> {
 /*
  * 큰 숫자(G4·G5·G7·J1·J7): 자리마다 같은 폭 칸에 가운데 맞춤, 콜론도 고정 칸. 칸 아래 끝 = 책상 윗면.
  * 끝 숫자만 칸 오른쪽으로 절반쯤 옮기고, 라벨은 고정선에 오른쪽 끝을 맞춰 매초 움직이지 않는다.
- * 큰 숫자는 폰 글자 크기를 따르지 않는다(8칸이 1.3배면 화면 밖, J7). 휴식 중에도 같은 색(J4).
+ * 큰 숫자는 폰 글자 크기를 따르지 않는다(8칸이 1.3배면 화면 밖, J7). 휴식 중에는 같은 색 70%(J17, 애니메이션 없음).
  */
-function BigNumber(p: { L: RoomLayout; text: string; label: string; name?: string; speech: string }) {
+function BigNumber(p: { L: RoomLayout; text: string; label: string; name?: string; speech: string; dim: boolean }) {
   const styles = useStyles();
   const { num } = p.L;
   const chars = [...p.text];
@@ -453,7 +449,7 @@ function BigNumber(p: { L: RoomLayout; text: string; label: string; name?: strin
       accessibilityLabel={p.speech}
     >
       <LabelLine label={p.label} name={p.name} right={line} width={labelWidth} />
-      <View style={[styles.numRow, { marginTop: 26, height: num }]}>
+      <View style={[styles.numRow, { marginTop: 26, height: num, opacity: p.dim ? 0.7 : 1 }]}>
         {chars.map((ch, i) => (
           <Text
             key={i}
@@ -515,6 +511,35 @@ function LabelLine(p: { label: string; name?: string; right: number; width: numb
   );
 }
 
+/*
+ * 바닥 줄 한 줄(J16): 왼쪽 끝 [앞][이름][뒤], 오른쪽 끝 합계. 두 글자가 만나면 왼쪽 이름만 "…"(J3).
+ */
+function SideLine({ line }: { line: BottomLine }) {
+  const styles = useStyles();
+  return (
+    <View style={styles.sideRow} accessible accessibilityLabel={line.speech}>
+      <View style={styles.sideLeft}>
+        <Text style={[styles.lineText, line.name ? styles.noShrink : styles.shrink]} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
+          {line.before}
+        </Text>
+        {line.name !== '' && (
+          <Text style={[styles.lineText, styles.shrink]} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
+            {line.name}
+          </Text>
+        )}
+        {line.after !== '' && (
+          <Text style={[styles.lineText, styles.noShrink]} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
+            {line.after}
+          </Text>
+        )}
+      </View>
+      <Text style={[styles.lineText, styles.noShrink, styles.sideRight]} numberOfLines={1} maxFontSizeMultiplier={MAX_SCALE}>
+        {line.right}
+      </Text>
+    </View>
+  );
+}
+
 function Btn(p: { label: string; onPress: () => void; fill?: boolean; disabled?: boolean; a11y?: string }) {
   const styles = useStyles();
   return (
@@ -546,6 +571,10 @@ const useStyles = makeStyles((t) =>
     num: { color: t.text, textAlign: 'center', includeFontPadding: false },
     lines: { position: 'absolute', left: 26, right: 26 },
     lineText: { color: t.text, fontSize: 14, lineHeight: 20 },
+    sideRow: { flexDirection: 'row', alignItems: 'center' },
+    sideLeft: { flexDirection: 'row', flexShrink: 1, flexGrow: 1 },
+    sideRight: { marginLeft: 12 },
+    lighten: { backgroundColor: 'rgba(255,255,255,0.35)' },
     noteRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
     noteSmall: { color: t.text, fontSize: 13, lineHeight: 18 },
     link: { textDecorationLine: 'underline' },
