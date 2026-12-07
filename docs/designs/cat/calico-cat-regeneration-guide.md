@@ -1,7 +1,8 @@
 # Calico Cat Regeneration Guide
 
 `calico_cat_tail_up.png` is the final visual master for this set (the approved
-v7 artwork, promoted to its standard filename). For all
+v7 artwork, promoted to its standard filename). Approved action poses and the
+`loaf_yawn` motion clip and older stills live under `motions/calico/_archive/`. For all
 future assets, change only the pose line. Regenerate as a new file first; do
 not overwrite an approved asset until the replacement has been reviewed.
 
@@ -112,15 +113,21 @@ pose, background, watermark.
 
 Use `calico_cat_tail_up.png` as the visual scale reference. The PNG canvas is
 1392 x 1130, but the other poses do not all have the same canvas dimensions:
-for example, `calico_cat_eat.png` is 1778 x 885 and
-`calico_cat_jump_up.png` is 1484 x 1060. Setting every image to the same CSS
+for example, `motions/calico/_archive/old_stills/calico_cat_eat.png` is 1778 x 885 and
+`motions/calico/_archive/old_stills/calico_cat_jump_up.png` is 1484 x 1060. Setting every image to the same CSS
 width, or making every PNG canvas the same size, does **not** guarantee that
 the cat's head and torso will appear at the same scale. Transparent padding,
 pose extension, and differences in the generated drawings also affect the
 visible size.
 
-For app display, preserve the approved source PNGs and define a per-pose
-transform instead of resizing the artwork destructively:
+First compare intrinsic proportions against the master: skull shape and width
+relative to torso, eye spacing, muzzle, leg length and thickness, paw size,
+and tail thickness. If the pose reads as a different cat, regenerate it as a
+new version before creating transition frames. A display transform cannot
+repair different anatomy.
+
+Once the artwork passes that check, preserve the source PNGs and define a
+per-pose transform instead of resizing the artwork destructively:
 
 1. Calibrate each pose against the `tail_up` reference using stable anatomy
    (head size and torso length), not the full alpha bounding box. A stretched
@@ -136,8 +143,7 @@ transform instead of resizing the artwork destructively:
    because comparing full-resolution PNGs alone can hide a visible size jump.
 
 This provides a consistent **rendering scale** when the calibrated transform
-is reused. It cannot mathematically guarantee identical *perceived* size if
-two source illustrations have different anatomy or if a pose changes the
-visible silhouette. Those cases require artwork correction or a pose-specific
-visual adjustment, followed by review. Do not stretch width and height
-independently to force a match; preserve the character's aspect ratio.
+is reused. It cannot repair a different face or limb proportion in the source
+illustration. Those cases require artwork correction and review. Do not stretch
+width and height independently to force a match; preserve the character's
+aspect ratio.

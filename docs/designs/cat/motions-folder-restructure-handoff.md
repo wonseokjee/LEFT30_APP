@@ -33,7 +33,7 @@ docs/designs/cat/motions/calico/
 └── _archive/              지금 쓰지 않는 옛 파일
 ```
 
-동작 폴더 이름과 자세 이름은 [`calico/motions/ASSET_LIST.md`](calico/motions/ASSET_LIST.md)의 표를 따른다.
+동작 폴더 이름과 자세 이름은 [`calico/motions/ASSET_LIST.md`](motions/calico/ASSET_LIST.md)의 표를 따른다.
 
 ## 규칙
 
@@ -48,7 +48,7 @@ docs/designs/cat/motions/calico/
 
 ## 옮길 목록
 
-옛 경로는 `docs/designs/cat/calico/motions/` 기준이고, 새 경로는 `docs/designs/cat/motions/calico/` 기준이다. 표에 없는 파일이 생겼으면 위 규칙대로 두고 README에 적는다.
+옛 경로는 `docs/designs/cat/motions/calico/` 기준이고, 새 경로는 `docs/designs/cat/motions/calico/` 기준이다. 표에 없는 파일이 생겼으면 위 규칙대로 두고 README에 적는다.
 
 ### 낮 tail_up
 

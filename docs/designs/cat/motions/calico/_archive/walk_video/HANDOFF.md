@@ -1,0 +1,7 @@
+# Walk and jump handoff
+
+Updated 2026-12-05 after the 55% Keyframe generations were added. The active files and prompts are listed in [`README.md`](README.md). The current walking and upward-jump MOVs are both 1068 x 868, 97 frames at 24 fps. Neither has a transparent cutout or final app review yet. An upcoming downward-jump clip uses the third current prompt.
+
+The earlier 35% jump stayed in frame but its cat was about 214 px wide in a 720 x 584 MOV. The later 55% Reference-mode jump was about 337 px wide while standing, with a 460 px maximum pose and no clipping. Its pale base coat measured RGB (241, 223, 219), compared with the old walking cutout's RGB (244, 233, 224). A limited coat correction brought the first-frame median to (245, 232, 224), but did not ensure matching markings or shading. These were comparison studies; the new Keyframe workflow is meant to give every motion the same starting image and generation settings. The older files remain in [`../walk_video_legacy/`](../walk_video_legacy).
+
+Next: inspect both current MOVs frame by frame, compare their visible scale and coat at phone size, make transparent cutouts, and test the walk loop and jump transition in the room. The existing [room browser preview](../../../../../room/preview-calico-walk-and-shelf-jump.html) still shows the older Reference-mode jump and must not be mistaken for the new Keyframe result. The dark cat is a separate asset.

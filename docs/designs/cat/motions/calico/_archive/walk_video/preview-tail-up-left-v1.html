@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Calico tail-up left keyframe review</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 22px; background: #e9e4e3; color: #362d2b; font: 14px/1.45 system-ui, sans-serif; }
+    h1 { margin: 0 0 8px; font-size: 20px; }
+    p { margin: 0 0 18px; }
+    main { display: flex; flex-wrap: wrap; gap: 16px; }
+    section { background: white; border-radius: 12px; padding: 12px; width: 280px; }
+    h2 { margin: 0 0 10px; font-size: 15px; }
+    .stage { display: grid; place-items: center; background: #f1e5e2; border-radius: 8px; }
+    .phone { height: 124px; }
+    .large { height: 245px; margin-top: 10px; }
+    img { display: block; object-fit: contain; }
+    .phone img { width: 86px; height: 70px; }
+    .large img { width: 258px; height: 210px; }
+    .flip { transform: scaleX(-1); }
+    .note { margin: 9px 0 0; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Tail-up left keyframe, actual size and 3x</h1>
+  <p>Compare the approved right-facing art, a CSS mirror of it, and the new transparent PNG.</p>
+  <main>
+    <section><h2>Approved right</h2><div class="stage phone"><img src="../../../../calico_cat_tail_up.png" alt="Approved right-facing cat"></div><div class="stage large"><img src="../../../../calico_cat_tail_up.png" alt=""></div></section>
+    <section><h2>Exact visual mirror</h2><div class="stage phone"><img class="flip" src="../../../../calico_cat_tail_up.png" alt="Mirrored approved cat"></div><div class="stage large"><img class="flip" src="../../../../calico_cat_tail_up.png" alt=""></div></section>
+    <section><h2>Generated left candidate</h2><div class="stage phone"><img src="../../../../calico_cat_tail_up_left_v1.png" alt="Generated left-facing cat"></div><div class="stage large"><img src="../../../../calico_cat_tail_up_left_v1.png" alt=""></div><p class="note">Same 1392 x 1130 canvas and transparency; generated pixels are not an exact mirror.</p></section>
+  </main>
+</body>
+</html>

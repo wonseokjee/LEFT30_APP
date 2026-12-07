@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Calico walk · light and dark room preview</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #2b2b2b; background: #eeeae5; }
+    body { max-width: 850px; margin: 24px auto; padding: 0 16px 32px; }
+    h1 { font-size: 22px; margin-bottom: 8px; }
+    p { line-height: 1.5; }
+    .controls { display: flex; gap: 8px; margin: 16px 0; }
+    button { padding: 9px 14px; border: 1px solid #aaa; border-radius: 8px; background: white; cursor: pointer; }
+    .pair { display: flex; gap: 16px; align-items: flex-start; overflow-x: auto; }
+    figure { margin: 0; flex: 0 0 393px; }
+    figcaption { font-weight: 600; margin-bottom: 8px; }
+    .room { position: relative; width: 393px; height: 852px; overflow: hidden; border-radius: 12px;
+      background-position: center; background-size: cover; box-shadow: 0 4px 20px #0002; }
+    .light { background-image: url('../../../../../../../room/room-light-portrait-flat-v1.png'); }
+    .dark { background-image: url('../../../../../../../room/room-dark-portrait-flat-v1.png'); }
+    video { position: absolute; display: block; width: auto; height: 70px; left: 50%; bottom: 200px;
+      transform: translateX(-50%); }
+    .pair.walk-left video { transform: translateX(-50%) scaleX(-1); }
+    .note { font-size: 14px; color: #555; }
+  </style>
+</head>
+<body>
+  <h1>삼색 고양이 걷기 · 밝은 방과 어두운 방</h1>
+  <p>두 투명 WebM을 393×852 방 화면에 각각 70dp 높이로 배치했습니다.</p>
+  <div class="controls">
+    <button id="direction" type="button" aria-pressed="true">방향: 왼쪽 ◀</button>
+    <button id="toggle" type="button">일시정지</button>
+    <button id="restart" type="button">처음부터 재생</button>
+  </div>
+  <div class="pair walk-left">
+    <figure><figcaption>밝은 버전</figcaption><div class="room light"><video autoplay muted loop playsinline src="walk_right_v1_cutout_3x.webm"></video></div></figure>
+    <figure><figcaption>어두운 버전</figcaption><div class="room dark"><video autoplay muted loop playsinline src="../../../../night/tail_up/walk/videos/walk_right_v1_cutout_3x.webm"></video></div></figure>
+  </div>
+  <p class="note">두 영상은 길이와 걸음 위상이 달라 반복 중에는 서로 동기화되지 않습니다.</p>
+  <script>
+    const videos = [...document.querySelectorAll('video')];
+    const pair = document.querySelector('.pair');
+    const direction = document.querySelector('#direction');
+    const toggle = document.querySelector('#toggle');
+    const playAll = () => Promise.all(videos.map(video => video.play()));
+    direction.addEventListener('click', () => {
+      const left = pair.classList.toggle('walk-left');
+      direction.textContent = left ? '방향: 왼쪽 ◀' : '방향: 오른쪽 ▶';
+      direction.setAttribute('aria-pressed', String(left));
+    });
+    toggle.addEventListener('click', async () => {
+      if (videos[0].paused) {
+        await playAll();
+        toggle.textContent = '일시정지';
+      } else {
+        videos.forEach(video => video.pause());
+        toggle.textContent = '재생';
+      }
+    });
+    document.querySelector('#restart').addEventListener('click', async () => {
+      videos.forEach(video => { video.pause(); video.currentTime = 0; });
+      await playAll();
+      toggle.textContent = '일시정지';
+    });
+  </script>
+</body>
+</html>
