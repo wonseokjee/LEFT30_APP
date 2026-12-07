@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="540" viewBox="150 280 1260 540">
+  <title>밝은 방용 낮은 스크래처</title>
+  <defs>
+    <filter id="clean-alpha" x="0" y="0" width="1536" height="1024" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feComponentTransfer>
+        <feFuncA type="linear" slope="8" intercept="-6"/>
+      </feComponentTransfer>
+    </filter>
+  </defs>
+  <image href="scratch-board-light-source-v1.png" x="0" y="0" width="1536" height="1024" filter="url(#clean-alpha)"/>
+</svg>

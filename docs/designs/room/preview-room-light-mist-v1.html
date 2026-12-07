@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Day room mist pink background review</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 20px; background: #e9e4e3; color: #362d2b; font: 14px/1.45 system-ui, sans-serif; }
+    h1 { margin: 0 0 8px; font-size: 21px; }
+    p { margin: 0 0 20px; }
+    main { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+    section { padding: 12px; background: white; border-radius: 12px; }
+    h2 { margin: 0 0 9px; font-size: 16px; }
+    .room { position: relative; width: 393px; height: 852px; max-width: calc(100vw - 64px); overflow: hidden; background-position: center; background-size: cover; }
+    .original { background-image: url('room-light-portrait-flat-v1.png'); }
+    .mist { background-image: url('room-light-portrait-mist-v1.png'); }
+    .room img { position: absolute; display: block; height: auto; }
+    .step { width: 300px; z-index: 2; }
+    .low { left: -80px; top: 294px; }
+    .high { left: 146px; top: 204px; }
+    .desk { left: -29px; top: 372px; width: 452px; z-index: 3; }
+    .cat { left: 150px; top: 467px; width: 86px; z-index: 6; }
+    .timer { position: absolute; left: 26px; top: 310px; z-index: 4; color: #362d2b; font: 56px/1 Georgia, serif; }
+    .note { margin: 8px 0 0; max-width: 393px; }
+  </style>
+</head>
+<body>
+  <h1>Day room background at 393 x 852</h1>
+  <p>Same furniture and cat placement on the original cream room and the mist pink candidate. Background images use cover scaling.</p>
+  <main>
+    <section>
+      <h2>Original cream</h2>
+      <div class="room original">
+        <img class="step low" src="wall-step-light-v8.svg" alt="">
+        <img class="step high" src="wall-step-light-v8.svg" alt="">
+        <div class="timer">12:41</div>
+        <img class="desk" src="desk-light-front-v8.png" alt="">
+        <img class="cat" src="../cat/calico_cat_tail_up.png" alt="">
+      </div>
+    </section>
+    <section>
+      <h2>Mist pink candidate</h2>
+      <div class="room mist">
+        <img class="step low" src="wall-step-light-v8.svg" alt="">
+        <img class="step high" src="wall-step-light-v8.svg" alt="">
+        <div class="timer">12:41</div>
+        <img class="desk" src="desk-light-front-v8.png" alt="">
+        <img class="cat" src="../cat/calico_cat_tail_up.png" alt="">
+      </div>
+      <p class="note">Image generation preserves the approximate palette and boundary; sampled colors are documented separately.</p>
+    </section>
+  </main>
+</body>
+</html>

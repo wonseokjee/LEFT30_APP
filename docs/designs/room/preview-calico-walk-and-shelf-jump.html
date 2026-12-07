@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>삼색 고양이 · 책상 아래 걷기와 발판 사이 점프</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px; background: #e9e4de; color: #493b32; font: 15px/1.5 system-ui, sans-serif; }
+    h1 { margin: 0 0 5px; font-size: 22px; }
+    p { margin: 0 0 18px; }
+    .size-check { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 18px; padding: 10px 12px; border-radius: 10px; background: #fffaf5; font-size: 13px; }
+    .size-check img { display: block; width: 280px; height: 135px; }
+    main { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+    section { width: min(100%, 417px); padding: 12px; border-radius: 13px; background: #fffaf5; box-shadow: 0 3px 16px #51392720; }
+    h2 { margin: 0 0 8px; font-size: 16px; }
+    .phone { position: relative; width: 393px; height: 852px; max-width: 100%; overflow: hidden; background: url('room-light-portrait-flat-v1.png') center / 100% 100%; }
+    .phone img, .phone video { position: absolute; display: block; height: auto; }
+    .shelf { width: 300px; z-index: 2; }
+    .shelf.low { left: -80px; top: 294px; }
+    .shelf.high { left: 146px; top: 204px; }
+    .desk { left: -29px; top: 372px; width: 452px; z-index: 3; }
+    .walk { top: 467px; left: 58px; width: 86px; height: 70px; z-index: 6; }
+    .jump { top: 250px; left: 10px; width: 122px; height: 102px; z-index: 6; }
+    .label { position: absolute; z-index: 5; top: 14px; left: 14px; padding: 4px 9px; border-radius: 8px; background: #fffaf5dc; font-size: 13px; }
+    .controls { display: flex; gap: 8px; margin-top: 10px; }
+    button { border: 1px solid #bda998; background: white; color: inherit; border-radius: 7px; padding: 6px 11px; font: inherit; cursor: pointer; }
+    .note { margin: 9px 0 0; color: #6b5a4d; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>삼색 고양이 · 이전 55% Reference 모드 비교</h1>
+  <p>393×852 화면. 왼쪽은 기존 걷기, 오른쪽은 이전 점프 결과입니다. 새 Keyframe MOV 검토본은 아닙니다.</p>
+  <div class="size-check"><img src="../cat/motions/calico/_archive/walk_video_legacy/reference_small_55pct/preview_walk_jump_size_55pct.png" alt="밝은 배경에서 걷기와 새 점프 고양이의 실제 표시 크기 비교"><span>동일한 실제 화면 크기로 비교 · 보이는 고양이 폭 약 79px</span></div>
+  <main>
+    <section>
+      <h2>책상 아래 이동</h2>
+      <div class="phone">
+        <span class="label">걷기 · 바닥 y537</span>
+        <img class="shelf low" src="wall-step-light-v8.svg" alt="낮은 발판">
+        <img class="shelf high" src="wall-step-light-v8.svg" alt="높은 발판">
+        <video id="walk" class="walk" src="../cat/motions/calico/day/tail_up/walk/videos/walk_right_v1_cutout_3x.webm" muted playsinline autoplay loop></video>
+        <img class="desk" src="desk-light-front-v8.png" alt="책상">
+      </div>
+      <div class="controls"><button data-video="walk" data-action="toggle">일시정지</button><button data-video="walk" data-action="restart">처음부터</button></div>
+      <p class="note">걷는 고양이는 책상보다 위 레이어에서 이동합니다.</p>
+    </section>
+    <section>
+      <h2>발판 사이 점프</h2>
+      <div class="phone">
+        <span class="label">점프 · 낮은 발판 y340 → 높은 발판 y250</span>
+        <img class="shelf low" src="wall-step-light-v8.svg" alt="낮은 발판">
+        <img class="shelf high" src="wall-step-light-v8.svg" alt="높은 발판">
+        <video id="jump" class="jump" src="../cat/motions/calico/_archive/walk_video_legacy/reference_small_55pct/calico_long_jump_55pct_fur_matched_display_3x.webm" muted playsinline autoplay loop></video>
+        <img class="desk" src="desk-light-front-v8.png" alt="책상">
+      </div>
+      <div class="controls"><button data-video="jump" data-action="toggle">일시정지</button><button data-video="jump" data-action="restart">처음부터</button></div>
+      <p class="note">55% 참조 점프 영상의 밝은 털색을 걷기 영상에 맞춘 후보입니다. 발판 사이 이동은 미리보기에서 적용합니다.</p>
+    </section>
+  </main>
+  <script>
+    const walk = document.getElementById('walk');
+    const jump = document.getElementById('jump');
+    function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+    function update() {
+      const wt = walk.currentTime || 0;
+      const walkProgress = clamp01(wt / (walk.duration || 4.958));
+      walk.style.left = `${58 + 210 * walkProgress}px`;
+
+      const t = jump.currentTime || 0;
+      const flight = clamp01((t - 1.68) / 1.18);
+      const lift = Math.sin(Math.PI * flight) * 22;
+      jump.style.left = `${10 + 212.5 * flight}px`;
+      jump.style.top = `${250 - 91 * flight - lift}px`;
+      requestAnimationFrame(update);
+    }
+    requestAnimationFrame(update);
+    const jumpAt = new URLSearchParams(location.search).get('jumpAt');
+    if (jumpAt !== null && Number.isFinite(Number(jumpAt))) {
+      jump.addEventListener('loadedmetadata', () => { jump.currentTime = Number(jumpAt); jump.pause(); });
+    }
+    document.querySelectorAll('button').forEach(button => button.addEventListener('click', () => {
+      const video = document.getElementById(button.dataset.video);
+      if (button.dataset.action === 'restart') { video.currentTime = 0; video.play(); button.parentNode.querySelector('[data-action="toggle"]').textContent = '일시정지'; return; }
+      if (video.paused) { video.play(); button.textContent = '일시정지'; }
+      else { video.pause(); button.textContent = '재생'; }
+    }));
+  </script>
+</body>
+</html>
