@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Text } from '@/components/ui/Text';
 import * as Notifications from 'expo-notifications';
+import { useRouter } from 'expo-router';
 
 import { deviceTz } from '@/lib/localTime';
 import { lastEndedSlot } from '@/record/recordLogic';
@@ -10,9 +11,10 @@ import { rescheduleNow } from '@/runtime/appRuntime';
 import { CONTINUE_CATEGORY, continueLabel } from '@/scheduler/plan';
 import { makeStyles } from '@/theme/theme';
 
-// 개발 빌드(__DEV__)에서만 그린다. 실기기 확인용: 테스트 알림, 예약 개수·다음 알림 시각.
+// 개발 빌드(__DEV__)에서만 그린다. 실기기 확인용: 테스트 알림, 예약 개수·다음 알림 시각, 공부 고양이 테스트 시험판.
 export default function DevTools() {
   const styles = useStyles();
+  const router = useRouter();
   const [info, setInfo] = useState('');
 
   const refresh = useCallback(async () => {
@@ -87,6 +89,9 @@ export default function DevTools() {
       </TouchableOpacity>
       <TouchableOpacity style={styles.button} onPress={reschedule}>
         <Text style={styles.text}>다시 예약하고 개수 보기</Text>
+      </TouchableOpacity>
+      <TouchableOpacity style={styles.button} onPress={() => router.push('/cat-test')}>
+        <Text style={styles.text}>공부 고양이 테스트 (시험판)</Text>
       </TouchableOpacity>
     </View>
   );

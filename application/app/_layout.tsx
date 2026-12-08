@@ -150,6 +150,8 @@ export default function RootLayout() {
           />
           {/* 지난 기록·그날 자세히: 자기 '‹ 지난 기록' 줄을 쓰므로 공용 머리줄을 끈다(visual 4.3g K5, eng 7) */}
           <Stack.Screen name='day' options={{ headerShown: false, contentStyle: { backgroundColor: t.wall } }} />
+          {/* 공부 고양이 테스트 시험판: 개발용 도구에서만 들어온다(left30-cat-test.md) */}
+          <Stack.Screen name='cat-test' options={{ headerShown: false, contentStyle: { backgroundColor: t.wall } }} />
         </Stack>
         <RecordSheet />
         <RecordToast />
