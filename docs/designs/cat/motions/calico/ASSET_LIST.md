@@ -15,7 +15,7 @@
 |---|---|---|---|---|
 | tail_up | 다리 벌리고 꼬리 들고 섬 | 왼, 오 | 4 | 낮 오른쪽(H1)과 낮 왼쪽 완료. 밤 없음 |
 | stand | 다리 붙이고 서고 꼬리는 내림 | 왼, 오 | 4 | 낮 오른쪽 [v3](day/stand/images/calico_stand_right_v3.png): [to_stand 영상](day/tail_up/to_stand/videos/to_stand_right_v1.mov) 64프레임에서 뽑음. 낮 왼쪽 [v1](day/stand/images/calico_stand_left_v1.png): [to_stand_left 영상](day/stand/blink/videos/to_stand_left_v1.mov) 45프레임(눈 깜빡이기 전, 깜빡인 뒤는 눈이 작아짐)에서 뽑음. 꼬리는 오른쪽보다 높게 휘었지만 괜찮음. 12-07 확정 |
-| loaf | 식빵 굽는 자세 | 오 | 2 | 옛 `calico_cat_loaf.png`(55% 기준 맞춤 미확인) |
+| loaf | 식빵 굽는 자세 | 오 | 2 | 낮 오른쪽 [v1](day/loaf/images/calico_loaf_right_v1.png): [stand → 식빵 → stand 영상 v2](day/stand/to_loaf/videos/stand_to_loaf_right_v2.mp4) 60프레임에서 뽑음(12-09, 앞발 조금 보임, 타협). 밤 없음 |
 | sleep | 누운 자세 | 오 | 2 | 옛 `calico_cat_sleep.png`(미확인) |
 | sit_watch | 발 모으고 앉음 | 오 | 2 | 옛 `calico_cat_sit_watch.png`(미확인) |
 | peek | 옆 화면을 살짝 봄 | 왼, 오 | 4 | 옛 `calico_cat_peek.png` 한 장(미확인) |
@@ -33,19 +33,19 @@
 | stand | 걷기 시작해 tail_up | 왼, 오 | 2 | tail_up | 낮 오른쪽 [v1](day/stand/to_tail_up/videos/stand_to_walk_right_v1.mov) 확정(12-07), [프롬프트](day/stand/to_tail_up/prompts/stand-to-walk-keyframe-flash-prompt.md). 낮 왼쪽 [v3](day/stand/to_tail_up/videos/stand_to_walk_left_v3.mov) 확정(12-07), [프롬프트](day/stand/to_tail_up/prompts/stand-to-walk-left-keyframe-flash-prompt.md) |
 | stand | 돌기(오→왼, 왼→오) | 왼, 오 | 2 | 반대쪽 stand | 낮 오→왼 [v2](day/stand/turn/videos/turn_right_to_left_v2.mov) 확정(12-07), [프롬프트](day/stand/turn/prompts/stand-turn-right-to-left-keyframe-flash-prompt.md). 왼→오 [v1](day/stand/turn/videos/turn_left_to_right_v1.mov) 확정(12-07), [프롬프트](day/stand/turn/prompts/stand-turn-left-to-right-keyframe-flash-prompt.md). 오→왼은 느긋하게, 왼→오는 조금 빠르게 돈다. 똑같으면 더 어색해서 그대로 둔다 |
 | stand | 걷기 | 왼, 오 | 2 | stand | 12-07 바닥에서 짧게 오가는 단위로 씀(걷기 시작·멈춤을 잘라 이으면 이음새가 튐). 꼬리는 걷는 동안 올림. 낮 왼쪽 [v1](day/stand/walk/videos/stand_walk_left_v1.mov) 확정(12-07, 0.8배 재생, 짧게·전체·쭉 걷기 세 길이로 씀). [오른쪽 프롬프트](day/stand/walk/prompts/stand-walk-right-keyframe-flash-prompt.md), [왼쪽 프롬프트](day/stand/walk/prompts/stand-walk-left-keyframe-flash-prompt.md) |
-| stand | 스트레칭 | 왼, 오 | 2 | stand | 옛 `calico_cat_stretch.png` 정지 그림만 |
+| stand | 스트레칭 stretch | 왼, 오 | 2 | stand | 옛 `calico_cat_stretch.png` 정지 그림만. 12-09 낮 왼쪽 [v1](day/stand/stretch/videos/stand_stretch_left_v1.mp4) 확정(3초, 앞으로 엎드려 기지개, 뒷발은 붙임, 0.8배 재생), [프롬프트](day/stand/stretch/prompts/stand-stretch-left-keyframe-flash-prompt.md). 오른쪽 [v1](day/stand/stretch/videos/stand_stretch_right_v1.mp4) 확정(엎드리며 눈 감기, 0.8배 재생), [프롬프트](day/stand/stretch/prompts/stand-stretch-right-keyframe-flash-prompt.md) |
 | stand | 두리번 look_around | 왼, 오 | 2 | stand | 12-09 낮 왼쪽 [v1](day/stand/look_around/videos/stand_look_around_left_v1.mp4) 확정(12-09, 위 보기 → 어깨 너머 뒤 보기, 발은 붙임. 멈춘 18~49·60~83만 2.5배로 한 번 약 2.6초), [프롬프트](day/stand/look_around/prompts/stand-look-around-left-keyframe-flash-prompt.md). 왼쪽 2초 변형 [tilt v1](day/stand/look_around/videos/stand_look_around_left_tilt_v1.mp4) 받음(12-09, 오른쪽 B 프롬프트를 왼쪽 키프레임으로 생성, 화면 쪽 보고 돌아옴). 오른쪽은 다른 동작을 2초 두 편으로(공기 냄새 맡기 air, 하품 yawn. 왼쪽과 다른 동작으로. 바닥 냄새 맡기는 영상이 이상해 버림). air [v1](day/stand/look_around/videos/stand_look_around_right_air_v1.mp4) 확정(12-09, 얼굴 각도를 키프레임대로 묶음), yawn [v1](day/stand/look_around/videos/stand_look_around_right_yawn_v1.mp4) 확정(12-09, 0.7배 재생), [프롬프트](day/stand/look_around/prompts/stand-look-around-right-keyframe-flash-prompt.md). 멈춤 구간에 넣을 동작 |
 | stand | 서서 위로 뛰기 (stand → stand) | 왼, 오 | 2 | stand | 12-07 추가. 발판 위에서 서고 돌 공간이 모자라 선 자리에서 뛰게 함. 낮 오른쪽 [v2](day/stand/jump_up/videos/stand_jump_up_right_v2.mov) 확정(12-07), [프롬프트](day/stand/jump_up/prompts/stand-jump-up-keyframe-flash-prompt.md), 왼쪽 [프롬프트](day/stand/jump_up/prompts/stand-jump-up-left-keyframe-flash-prompt.md) |
 | stand | 제자리 위로 뛰기 jump_vertical (stand → stand) | 왼 | 1 | stand | 12-09 추가(사용자). 등을 보이게 돌아 위로 폴짝 뛰고 다시 돌아 섬. 옆으로 뛰는 jump_up과 이름을 나눔. 낮 왼쪽 [v2](day/stand/jump_vertical/videos/stand_jump_vertical_left_v2.mp4) 확정(12-09, 바닥 → 책상: 63~75 자르고 뒷발 끌어올리기, 구간 빠르기 1·2·2.5·1.3배), [프롬프트](day/stand/jump_vertical/prompts/stand-jump-vertical-left-keyframe-flash-prompt.md) |
-| stand | 서서 아래로 뛰어내리기 (stand → stand) | 왼, 오 | 2 | stand | 12-07 추가. 낮 오른쪽 [v2](day/stand/jump_down/videos/stand_jump_down_right_v2.mov) 확정(12-07), 왼쪽 [v2](day/stand/jump_down/videos/stand_jump_down_left_v2.mov) 확정(12-07, 배치 꼭대기 x 240·높이 20), [프롬프트](day/stand/jump_down/prompts/stand-jump-down-keyframe-flash-prompt.md), 왼쪽 [프롬프트](day/stand/jump_down/prompts/stand-jump-down-left-keyframe-flash-prompt.md) |
+| stand | 서서 아래로 뛰어내리기 (stand → stand) | 왼, 오 | 2 | stand | 12-07 추가. 낮 오른쪽 [v2](day/stand/jump_down/videos/stand_jump_down_right_v2.mov) 확정(12-07), 왼쪽 [v2](day/stand/jump_down/videos/stand_jump_down_left_v2.mov) 확정(12-07, 배치 꼭대기 x 240·높이 20). 책상 → 바닥에도 왼쪽 v2를 씀(12-09, 가로 0.35배, 모자란 높이는 더 떨어뜨림), [프롬프트](day/stand/jump_down/prompts/stand-jump-down-keyframe-flash-prompt.md), 왼쪽 [프롬프트](day/stand/jump_down/prompts/stand-jump-down-left-keyframe-flash-prompt.md) |
 | stand | 눈 깜빡임 | 왼, 오 | 2 | stand | 낮 왼쪽 [v1](day/stand/blink/videos/blink_left_v1.mov): [to_stand_left 영상](day/stand/blink/videos/to_stand_left_v1.mov) 45~62프레임을 잘라 냄(12-07). 보류: 이어 보기는 했지만 쓸지 아직 안 정함 |
 | stand | 꼬리 흔들기 (가장 나중) | 왼, 오 | 2 | stand | 없음 |
-| stand | 식빵 자세로 바꾸기 | 오 | 1 | loaf | 없음 |
+| stand | 식빵 자세로 바꾸기 | 오 | 1 | loaf | 낮 오른쪽 [v1](day/stand/to_loaf/videos/to_loaf_right_v1.mp4) 확정(12-09): stand → 식빵 → stand 한 편(5초, v2)의 0~60을 자름, [프롬프트](day/stand/to_loaf/prompts/stand-to-loaf-right-keyframe-flash-prompt.md) |
 | stand | 눕기 | 오 | 1 | sleep | 없음 |
 | stand | 앉기 | 오 | 1 | sit_watch | 없음 |
-| loaf | 일어서기 | 오 | 1 | stand | 없음 |
-| loaf | 하품 | 오 | 1 | loaf | 옛 `calico_cat_yawn.png` 정지 그림만 |
-| loaf | 눈 감기 | 오 | 1 | loaf | 없음 |
+| loaf | 일어서기 | 오 | 1 | stand | 낮 오른쪽 [v1](day/loaf/to_stand/videos/loaf_to_stand_right_v1.mp4) 확정(12-09): 같은 영상의 60~120을 자름 |
+| loaf | 하품 | 오 | 1 | loaf | 옛 `calico_cat_yawn.png` 정지 그림만. 12-09 낮 오른쪽 [v1](day/loaf/yawn/videos/loaf_yawn_right_v1.mp4) 확정(2초 생성, 0.8배 재생), [프롬프트](day/loaf/yawn/prompts/loaf-yawn-right-keyframe-flash-prompt.md) |
+| loaf | 눈 감기 | 오 | 1 | loaf | 12-09 낮 오른쪽 [v1](day/loaf/close_eyes/videos/loaf_close_eyes_right_v1.mp4) 확정(2초 생성, 조는 듯 눈 감았다 뜸, 0.8배 재생), [프롬프트](day/loaf/close_eyes/prompts/loaf-close-eyes-right-keyframe-flash-prompt.md) |
 | loaf | 꼬리 흔들기 (가장 나중) | 오 | 1 | loaf | 없음 |
 | sleep | 일어서기 | 오 | 1 | stand | 없음 |
 | sleep | 눈 감기 | 오 | 1 | sleep | 없음 |
