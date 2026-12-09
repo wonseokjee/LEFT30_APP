@@ -27,6 +27,6 @@ Locked wide shot, one 4s take, cat facing right. First frame: the given mid-stri
 1. 첫 프레임은 H1, 끝 프레임은 stand v3와 겹치는지
 2. 첫 1초의 걸음이 걷기 반복과 같은 속도인지
 3. 멈추면서 꼬리가 내려가고, 앉거나 웅크리지 않는지
-4. 옆으로 움직이거나 확대되지 않는지, 얼굴 무늬 좌우가 바뀌지 않는지
+4. 옆으로 움직이거나 확대되지 않는지
 
 받은 영상 이름: `day/tail_up/to_stand/videos/walk_to_stand_right_v1.mov`

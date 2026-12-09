@@ -18,7 +18,7 @@
 ## 붙여 넣을 문구
 
 ```text
-Locked wide shot, one 4s take, cat facing left. First frame: the given mid-stride tail-up pose; start in exactly that pose, scale and position. Last frame: the given standing pose, legs together, tail held low and level with a curled tip; end in exactly that pose. The cat walks in place as on a treadmill: no screen travel; planted paws slide toward screen-right. 0-1.3s: one stride cycle at a normal steady pace, footfall hind, same-side fore, opposite hind, opposite fore, tail up and swaying. 1.3-2.8s: slow down over two shorter steps while the tail lowers to the level curve of the last frame. 2.8-3.4s: a final small step brings front paws together and hind paws together, legs straight, hips up. 3.4-4s: stand still. Shoulders and hips level. Keep the exact face (brown on viewer-left, orange on viewer-right), outlines, markings, tail bands, cream-white fur, watercolor texture. Four legs. Solid green #00FF00. Never sit or crouch. No jumping, floor, shadow, zoom, pan, morphing, extra limbs or sound.
+Locked wide shot, one 4s take, cat facing left. First frame: the given mid-stride tail-up pose; start in exactly that pose, scale and position. Last frame: the given standing pose, legs together, tail held low and level with a curled tip; end in exactly that pose. The cat walks in place as on a treadmill: no screen travel; planted paws slide toward screen-right. 0-1.3s: one stride cycle at a normal steady pace, footfall hind, same-side fore, opposite hind, opposite fore, tail up and swaying. 1.3-2.8s: slow down over two shorter steps while the tail lowers to the level curve of the last frame. 2.8-3.4s: a final small step brings front paws together and hind paws together, legs straight, hips up. 3.4-4s: stand still. Shoulders and hips level. Keep the exact face, outlines, markings, tail bands, cream-white fur, watercolor texture. Four legs. Solid green #00FF00. Never sit or crouch. No jumping, floor, shadow, zoom, pan, morphing, extra limbs or sound.
 ```
 
 ## 받은 뒤 확인
@@ -26,6 +26,6 @@ Locked wide shot, one 4s take, cat facing left. First frame: the given mid-strid
 1. 첫 프레임은 왼쪽 H1, 끝 프레임은 stand 왼쪽 v1과 겹치는지
 2. 첫 1초의 걸음이 왼쪽 걷기 반복과 같은 속도인지
 3. 앉거나 웅크리지 않는지
-4. 옆으로 움직이거나 확대되지 않는지, 얼굴 무늬 좌우가 바뀌지 않는지
+4. 옆으로 움직이거나 확대되지 않는지
 
 받은 영상은 `day/tail_up/to_stand/videos/`에 넣는다. 이름은 `walk_to_stand_left_v1.mov`로 바꾼다.

@@ -38,7 +38,7 @@
 ## 붙여 넣을 문구
 
 ```text
-Locked wide shot, one 4s take, cat facing left. First frame: the given standing pose, legs together, tail held low and level with a curled tip. Last frame: the given mid-stride tail-up pose; end in exactly that pose, scale and position. The cat walks in place as on a treadmill: no screen travel; planted paws slide toward screen-right. 0-0.3s: stand still. 0.3-1.1s: with no pause, step off with the left front paw, then a hind paw. 1.1-4s: two stride cycles at a steady relaxed pace, footfall hind, same-side fore, opposite hind, opposite fore. The tail rises with the first step and reaches the upright curve of the last frame by 1.5s, then stays up and sways gently. Shoulders and hips level. Keep the exact face (brown on viewer-left, orange on viewer-right), outlines, markings, tail bands, cream-white fur at the keyframes' brightness, watercolor texture. Four legs. Smooth motion on every frame. Solid green #00FF00. No sitting, jumping, floor, shadow, zoom, pan, morphing, extra limbs or sound.
+Locked wide shot, one 4s take, cat facing left. First frame: the given standing pose, legs together, tail held low and level with a curled tip. Last frame: the given mid-stride tail-up pose; end in exactly that pose, scale and position. The cat walks in place as on a treadmill: no screen travel; planted paws slide toward screen-right. 0-0.3s: stand still. 0.3-1.1s: with no pause, step off with the left front paw, then a hind paw. 1.1-4s: two stride cycles at a steady relaxed pace, footfall hind, same-side fore, opposite hind, opposite fore. The tail rises with the first step and reaches the upright curve of the last frame by 1.5s, then stays up and sways gently. Shoulders and hips level. Keep the exact face, outlines, markings, tail bands, cream-white fur at the keyframes' brightness, watercolor texture. Four legs. Smooth motion on every frame. Solid green #00FF00. No sitting, jumping, floor, shadow, zoom, pan, morphing, extra limbs or sound.
 ```
 
 ## 받은 뒤 확인
@@ -46,6 +46,6 @@ Locked wide shot, one 4s take, cat facing left. First frame: the given standing 
 1. 첫 프레임은 stand 왼쪽 v1, 끝 프레임은 왼쪽 H1과 겹치는지
 2. 0.5초쯤 첫발을 떼고, 선 채로 오래 머물지 않는지
 3. 끝 1초의 걸음 속도와 발 위치가 왼쪽 걷기 반복(`walk_left_v1`) 첫 1초와 비슷한지
-4. 옆으로 움직이거나 확대되지 않는지, 얼굴 무늬 좌우가 바뀌지 않는지
+4. 옆으로 움직이거나 확대되지 않는지
 
 받은 영상은 `day/stand/to_tail_up/videos/`에 넣는다. 이름은 `stand_to_walk_left_v1.mov`로 바꾼다.
