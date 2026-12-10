@@ -29,3 +29,12 @@ calico/
 - 바닥 이동: 영상 옆 `*_speed.json`의 프레임별 이동 거리를 쓴다. 땅에 닿은 발이 미끄러지지 않는다.
 - [to_stand_right_v1.mov](day/tail_up/to_stand/videos/to_stand_right_v1.mov)(tail_up → stand → tail_up)는 stand v3 그림을 뽑는 데만 썼다. 잘라 잇는 방식은 어색해서 쓰지 않는다.
 - 확인한 미리보기(design-cat): `~/.gstack/projects/wonseokjee-LEFT30_APP/designs/cat-stand-20261207/index.html`. 이전 시도는 같은 폴더 `index-v1~v3.html`.
+
+## 밤 판 = 낮 프레임 변환 (12-10 확정)
+
+밤 동작은 영상을 새로 생성하지 않는다. 확정한 낮 누끼 프레임을 [`tools/night_frames.py`](tools/night_frames.py)로 바꾼다(사용자 "따로 영상 만들 필요는 없을 것 같은데", "이걸로 확정").
+- 몸: `brightness(.4) saturate(.7) contrast(.95) sepia(.1)`. 처음 .5로 시험했다가 "좀 더 어두운 방처럼" 해서 .4.
+- 눈: 홍채 둘레 고리만 밝은 아이보리로 남긴다(11-16 밤 고양이 방향: 몸은 어둡게, 눈은 밝게). 색으로 찾기(짙은 갈색 무늬 쪽 눈)와 동공부터 찾기(주황·흰 털 쪽 먼 눈)를 합친다. 처음엔 색으로만 찾아 먼 눈이 안 빛났다. 감은 눈은 빛나지 않는다.
+- 테두리 초록 기운은 `outline_fix`로 먼저 뺀다(어두운 방에서 잘 보임).
+- 시험 시안: `~/.gstack/projects/wonseokjee-LEFT30_APP/designs/cat-stand-20261207/night-test.html#n=1`(21개 동작, 밤 방 = 앱 `room-dark.jpg` 75% 밝기, 책상·발판은 밤 그림이 없어 낮 그림을 .42로 어둡게).
+- [night/tail_up/walk](night/tail_up/walk/videos/)의 생성한 밤 걷기는 옛 시험이며 쓰지 않는다.
