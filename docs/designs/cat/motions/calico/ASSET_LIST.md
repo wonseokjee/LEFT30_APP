@@ -49,7 +49,7 @@
 | loaf | 눈 감기 | 오 | 1 | loaf | 12-09 낮 오른쪽 [v1](day/loaf/close_eyes/videos/loaf_close_eyes_right_v1.mp4) 확정(2초 생성, 조는 듯 눈 감았다 뜸, 0.8배 재생), [프롬프트](day/loaf/close_eyes/prompts/loaf-close-eyes-right-keyframe-flash-prompt.md) |
 | loaf | 꼬리 흔들기 (가장 나중) | 오 | 1 | loaf | 없음 |
 | sleep | 일어서기 | 오, 왼 | 2 | stand | 낮 오른쪽 몸 말기 [v1](day/sleep/to_stand/videos/sleep_curl_to_stand_right_v1.mp4) 확정(12-10): 같은 영상의 46~96을 자름, 0.8배 재생. 낮 왼쪽 길게 뻗기 [v1](day/sleep/to_stand/videos/sleep_stretch_to_stand_left_v1.mp4) 확정(12-10): 왼쪽 4초 영상의 50~96, 0.9배 재생 |
-| sleep | 눈 감기 | 오 | 1 | sleep | 없음 |
+| sleep | 자며 숨쉬기 (눈 감기 대신) | 오 | 2 | sleep | 누운 그림이 이미 눈을 감아서 바꿈. 12-10 낮 오른쪽 몸 말기: 숨만 [breath v1](day/sleep/idle/videos/sleep_breath_curl_right_v1.mp4)(평소 반복), 숨·귀·꼬리 [idle v1](day/sleep/idle/videos/sleep_idle_curl_right_v1.mp4)(가끔), 2초 생성, [프롬프트](day/sleep/idle/prompts/sleep-idle-curl-right-keyframe-flash-prompt.md) |
 | sleep | 꼬리 흔들기 (가장 나중) | 오 | 1 | sleep | 없음 |
 | sit_watch | 일어서기 | 오 | 1 | stand | 낮 오른쪽 [v1](day/sit_watch/to_stand/videos/sit_watch_to_stand_right_v1.mp4) 확정(12-10): 같은 영상의 50~96을 자름 |
 | sit_watch | 그루밍 | 오 | 1 | sit_watch | 옛 `calico_cat_groom.png` 정지 그림만. 12-10 낮 오른쪽 [v1](day/sit_watch/groom/videos/sit_watch_groom_right_v1.mp4) 확정(2초 생성, 앞발 핥고 볼 닦기, 0.6배 재생), [프롬프트](day/sit_watch/groom/prompts/sit-watch-groom-right-keyframe-flash-prompt.md) |
