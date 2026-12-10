@@ -18,7 +18,7 @@
 | loaf | 식빵 굽는 자세 | 오 | 2 | 낮 오른쪽 [v1](day/loaf/images/calico_loaf_right_v1.png): [stand → 식빵 → stand 영상 v2](day/stand/to_loaf/videos/stand_to_loaf_right_v2.mp4) 60프레임에서 뽑음(12-09, 앞발 조금 보임, 타협). 밤 없음 |
 | sleep | 누운 자세 | 오, 왼 | 2 | 두 가지(사용자): 오른쪽 몸 말기, 왼쪽 길게 뻗기. 낮 오른쪽 몸 말기 [v1](day/sleep/images/calico_sleep_curl_right_v1.png): [stand → 잠 → stand 영상 v1](day/stand/to_sleep/videos/stand_to_sleep_curl_right_v1.mp4) 46프레임에서 뽑음(12-10). 낮 왼쪽 길게 뻗기 [v1](day/sleep/images/calico_sleep_stretch_left_v1.png): [stand → 잠 → stand 영상 v1](day/stand/to_sleep/videos/stand_to_sleep_stretch_left_v1.mp4) 50프레임에서 뽑음(12-10, 완전히 옆으로 눕진 않음, 사용자 타협). 밤 없음 |
 | sit_watch | 발 모으고 앉음 | 오 | 2 | 낮 오른쪽 [v1](day/sit_watch/images/calico_sit_watch_right_v1.png): [stand → 앉기 → stand 영상 v2](day/stand/to_sit/videos/stand_to_sit_right_v2.mp4) 50프레임에서 뽑음(12-10). 밤 없음 |
-| peek | 옆 화면을 살짝 봄 | 왼, 오 | 4 | 옛 `calico_cat_peek.png` 한 장(미확인) |
+| peek | 옆 화면을 살짝 봄 | 왼, 오 | 4 | 낮 오른쪽 [v2](day/peek/images/calico_peek_right_v2.png): 화면 왼쪽 끝에서 얼굴·앞다리 하나, 사용자 쪽 봄. [나오기 영상](day/peek/videos/peek_appear_right_v1.mp4) 30프레임에서 뽑음(12-10). v1은 [2초 테스트 v2](day/peek/videos/peek_right_test_v2.mp4) 44프레임. 낮 왼쪽 [v1](day/peek/images/calico_peek_left_v1.png): 화면 오른쪽 끝에서, 몸 낮추고 앞발 뻗음. [테스트](day/peek/videos/peek_left_test_v1.mp4) 46프레임, [프롬프트](day/peek/prompts/peek-left-keyframe-flash-prompt.md), [프롬프트](day/peek/prompts/peek-right-keyframe-flash-prompt.md). 옛 `calico_cat_peek.png`(얼굴·앞발 걸치기)는 참고만 |
 
 정지 그림은 모두 **18장**이다.
 
@@ -49,13 +49,14 @@
 | loaf | 눈 감기 | 오 | 1 | loaf | 12-09 낮 오른쪽 [v1](day/loaf/close_eyes/videos/loaf_close_eyes_right_v1.mp4) 확정(2초 생성, 조는 듯 눈 감았다 뜸, 0.8배 재생), [프롬프트](day/loaf/close_eyes/prompts/loaf-close-eyes-right-keyframe-flash-prompt.md) |
 | loaf | 꼬리 흔들기 (가장 나중) | 오 | 1 | loaf | 없음 |
 | sleep | 일어서기 | 오, 왼 | 2 | stand | 낮 오른쪽 몸 말기 [v1](day/sleep/to_stand/videos/sleep_curl_to_stand_right_v1.mp4) 확정(12-10): 같은 영상의 46~96을 자름, 0.8배 재생. 낮 왼쪽 길게 뻗기 [v1](day/sleep/to_stand/videos/sleep_stretch_to_stand_left_v1.mp4) 확정(12-10): 왼쪽 4초 영상의 50~96, 0.9배 재생 |
-| sleep | 자며 숨쉬기 (눈 감기 대신) | 오 | 2 | sleep | 누운 그림이 이미 눈을 감아서 바꿈. 12-10 낮 오른쪽 몸 말기: 숨만 [breath v1](day/sleep/idle/videos/sleep_breath_curl_right_v1.mp4)(평소 반복), 숨·귀·꼬리 [idle v1](day/sleep/idle/videos/sleep_idle_curl_right_v1.mp4)(가끔), 2초 생성, [프롬프트](day/sleep/idle/prompts/sleep-idle-curl-right-keyframe-flash-prompt.md) |
+| sleep | 자며 숨쉬기 (눈 감기 대신) | 오, 왼 | 3 | sleep | 누운 그림이 이미 눈을 감아서 바꿈. 12-10 낮 오른쪽 몸 말기: 숨만 [breath v1](day/sleep/idle/videos/sleep_breath_curl_right_v1.mp4)(평소 반복), 숨·귀·꼬리 [idle v1](day/sleep/idle/videos/sleep_idle_curl_right_v1.mp4)(가끔), 2초 생성, [프롬프트](day/sleep/idle/prompts/sleep-idle-curl-right-keyframe-flash-prompt.md). 낮 왼쪽 길게 뻗기 숨만 [breath v1](day/sleep/idle/videos/sleep_breath_stretch_left_v1.mp4), [프롬프트](day/sleep/idle/prompts/sleep-breath-stretch-left-keyframe-flash-prompt.md) |
 | sleep | 꼬리 흔들기 (가장 나중) | 오 | 1 | sleep | 없음 |
 | sit_watch | 일어서기 | 오 | 1 | stand | 낮 오른쪽 [v1](day/sit_watch/to_stand/videos/sit_watch_to_stand_right_v1.mp4) 확정(12-10): 같은 영상의 50~96을 자름 |
 | sit_watch | 그루밍 | 오 | 1 | sit_watch | 옛 `calico_cat_groom.png` 정지 그림만. 12-10 낮 오른쪽 [v1](day/sit_watch/groom/videos/sit_watch_groom_right_v1.mp4) 확정(2초 생성, 앞발 핥고 볼 닦기, 0.6배 재생), [프롬프트](day/sit_watch/groom/prompts/sit-watch-groom-right-keyframe-flash-prompt.md) |
 | sit_watch | 꼬리 흔들기 (가장 나중) | 오 | 1 | sit_watch | 없음 |
-| peek | 눈 깜빡이기 | 왼, 오 | 2 | peek | 없음 |
-| (빈 화면) | peek 하며 나오기 | 왼, 오 | 2 | peek | 없음 |
+| peek | 눈 깜빡이기 | 왼, 오 | 2 | peek | 12-10 뺌(사용자) |
+| (빈 화면) | peek 하며 나오기 | 왼, 오 | 2 | peek | 낮 오른쪽 [v1](day/peek/videos/peek_appear_right_cut_v1.mp4) 확정(12-10): 2초 생성의 0~30, [프롬프트](day/peek/prompts/peek-appear-walk-right-keyframe-flash-prompt.md). 낮 왼쪽 [v1](day/peek/videos/peek_appear_left_v1.mp4) 확정(12-10, 2초 전체) |
+| peek | 걸어 나가기 | 왼, 오 | 2 | stand | 12-10 추가(사용자). 빼꼼에서 걸어 나와 stand. 낮 오른쪽 [v1](day/peek/videos/peek_walk_out_right_v1.mp4) 확정(12-10, 3초, 1배), [프롬프트](day/peek/prompts/peek-appear-walk-right-keyframe-flash-prompt.md). 낮 왼쪽 [v2](day/peek/videos/peek_walk_out_left_v2.mp4) 확정(12-10, 4초: 나오기 전 두리번, 앞 보고 걸음. v1은 사용자만 봐서 어색) |
 
 동작은 **37개**다. 낮·밤을 따로 만들면 영상은 **74개**가 된다. 
 
