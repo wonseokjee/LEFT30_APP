@@ -16,8 +16,8 @@
 | tail_up | 다리 벌리고 꼬리 들고 섬 | 왼, 오 | 4 | 낮 오른쪽(H1)과 낮 왼쪽 완료. 밤 없음 |
 | stand | 다리 붙이고 서고 꼬리는 내림 | 왼, 오 | 4 | 낮 오른쪽 [v3](day/stand/images/calico_stand_right_v3.png): [to_stand 영상](day/tail_up/to_stand/videos/to_stand_right_v1.mov) 64프레임에서 뽑음. 낮 왼쪽 [v1](day/stand/images/calico_stand_left_v1.png): [to_stand_left 영상](day/stand/blink/videos/to_stand_left_v1.mov) 45프레임(눈 깜빡이기 전, 깜빡인 뒤는 눈이 작아짐)에서 뽑음. 꼬리는 오른쪽보다 높게 휘었지만 괜찮음. 12-07 확정 |
 | loaf | 식빵 굽는 자세 | 오 | 2 | 낮 오른쪽 [v1](day/loaf/images/calico_loaf_right_v1.png): [stand → 식빵 → stand 영상 v2](day/stand/to_loaf/videos/stand_to_loaf_right_v2.mp4) 60프레임에서 뽑음(12-09, 앞발 조금 보임, 타협). 밤 없음 |
-| sleep | 누운 자세 | 오 | 2 | 옛 `calico_cat_sleep.png`(미확인) |
-| sit_watch | 발 모으고 앉음 | 오 | 2 | 옛 `calico_cat_sit_watch.png`(미확인) |
+| sleep | 누운 자세 | 오, 왼 | 2 | 두 가지(사용자): 오른쪽 몸 말기, 왼쪽 길게 뻗기. 낮 오른쪽 몸 말기 [v1](day/sleep/images/calico_sleep_curl_right_v1.png): [stand → 잠 → stand 영상 v1](day/stand/to_sleep/videos/stand_to_sleep_curl_right_v1.mp4) 46프레임에서 뽑음(12-10). 낮 왼쪽 길게 뻗기 [v1](day/sleep/images/calico_sleep_stretch_left_v1.png): [stand → 잠 → stand 영상 v1](day/stand/to_sleep/videos/stand_to_sleep_stretch_left_v1.mp4) 50프레임에서 뽑음(12-10, 완전히 옆으로 눕진 않음, 사용자 타협). 밤 없음 |
+| sit_watch | 발 모으고 앉음 | 오 | 2 | 낮 오른쪽 [v1](day/sit_watch/images/calico_sit_watch_right_v1.png): [stand → 앉기 → stand 영상 v2](day/stand/to_sit/videos/stand_to_sit_right_v2.mp4) 50프레임에서 뽑음(12-10). 밤 없음 |
 | peek | 옆 화면을 살짝 봄 | 왼, 오 | 4 | 옛 `calico_cat_peek.png` 한 장(미확인) |
 
 정지 그림은 모두 **18장**이다.
@@ -38,20 +38,21 @@
 | stand | 서서 위로 뛰기 (stand → stand) | 왼, 오 | 2 | stand | 12-07 추가. 발판 위에서 서고 돌 공간이 모자라 선 자리에서 뛰게 함. 낮 오른쪽 [v2](day/stand/jump_up/videos/stand_jump_up_right_v2.mov) 확정(12-07), [프롬프트](day/stand/jump_up/prompts/stand-jump-up-keyframe-flash-prompt.md), 왼쪽 [프롬프트](day/stand/jump_up/prompts/stand-jump-up-left-keyframe-flash-prompt.md) |
 | stand | 제자리 위로 뛰기 jump_vertical (stand → stand) | 왼 | 1 | stand | 12-09 추가(사용자). 등을 보이게 돌아 위로 폴짝 뛰고 다시 돌아 섬. 옆으로 뛰는 jump_up과 이름을 나눔. 낮 왼쪽 [v2](day/stand/jump_vertical/videos/stand_jump_vertical_left_v2.mp4) 확정(12-09, 바닥 → 책상: 63~75 자르고 뒷발 끌어올리기, 구간 빠르기 1·2·2.5·1.3배), [프롬프트](day/stand/jump_vertical/prompts/stand-jump-vertical-left-keyframe-flash-prompt.md) |
 | stand | 서서 아래로 뛰어내리기 (stand → stand) | 왼, 오 | 2 | stand | 12-07 추가. 낮 오른쪽 [v2](day/stand/jump_down/videos/stand_jump_down_right_v2.mov) 확정(12-07), 왼쪽 [v2](day/stand/jump_down/videos/stand_jump_down_left_v2.mov) 확정(12-07, 배치 꼭대기 x 240·높이 20). 책상 → 바닥에도 왼쪽 v2를 씀(12-09, 가로 0.35배, 모자란 높이는 더 떨어뜨림), [프롬프트](day/stand/jump_down/prompts/stand-jump-down-keyframe-flash-prompt.md), 왼쪽 [프롬프트](day/stand/jump_down/prompts/stand-jump-down-left-keyframe-flash-prompt.md) |
+| stand | 서서 그루밍 groom | 오 | 1 | stand | 12-10 낮 오른쪽 [v1](day/stand/groom/videos/stand_groom_right_v1.mp4) 확정(2초, 한 발 들고 핥기, 0.6배 재생). 앉아서 그루밍 문구에 stand 키프레임을 잘못 넣어 생긴 것을 남김(사용자). 볼 닦기는 잘 안 보임 |
 | stand | 눈 깜빡임 | 왼, 오 | 2 | stand | 낮 왼쪽 [v1](day/stand/blink/videos/blink_left_v1.mov): [to_stand_left 영상](day/stand/blink/videos/to_stand_left_v1.mov) 45~62프레임을 잘라 냄(12-07). 보류: 이어 보기는 했지만 쓸지 아직 안 정함 |
 | stand | 꼬리 흔들기 (가장 나중) | 왼, 오 | 2 | stand | 없음 |
 | stand | 식빵 자세로 바꾸기 | 오 | 1 | loaf | 낮 오른쪽 [v1](day/stand/to_loaf/videos/to_loaf_right_v1.mp4) 확정(12-09): stand → 식빵 → stand 한 편(5초, v2)의 0~60을 자름, [프롬프트](day/stand/to_loaf/prompts/stand-to-loaf-right-keyframe-flash-prompt.md) |
-| stand | 눕기 | 오 | 1 | sleep | 없음 |
-| stand | 앉기 | 오 | 1 | sit_watch | 없음 |
+| stand | 눕기 | 오, 왼 | 2 | sleep | 낮 오른쪽 몸 말기 [v1](day/stand/to_sleep/videos/to_sleep_curl_right_v1.mp4) 확정(12-10): stand → 잠 → stand 한 편(4초)의 0~46을 자름, 0.8배 재생, [프롬프트](day/stand/to_sleep/prompts/stand-to-sleep-keyframe-flash-prompt.md). 낮 왼쪽 길게 뻗기 [v1](day/stand/to_sleep/videos/to_sleep_stretch_left_v1.mp4) 확정(12-10): stand → 잠 → stand 한 편(4초)의 0~50을 자름, 0.9배 재생 |
+| stand | 앉기 | 오 | 1 | sit_watch | 낮 오른쪽 [v1](day/stand/to_sit/videos/to_sit_right_v1.mp4) 확정(12-10): stand → 앉기 → stand 한 편(4초, v2)의 0~50을 자름, [프롬프트](day/stand/to_sit/prompts/stand-to-sit-right-keyframe-flash-prompt.md) |
 | loaf | 일어서기 | 오 | 1 | stand | 낮 오른쪽 [v1](day/loaf/to_stand/videos/loaf_to_stand_right_v1.mp4) 확정(12-09): 같은 영상의 60~120을 자름 |
 | loaf | 하품 | 오 | 1 | loaf | 옛 `calico_cat_yawn.png` 정지 그림만. 12-09 낮 오른쪽 [v1](day/loaf/yawn/videos/loaf_yawn_right_v1.mp4) 확정(2초 생성, 0.8배 재생), [프롬프트](day/loaf/yawn/prompts/loaf-yawn-right-keyframe-flash-prompt.md) |
 | loaf | 눈 감기 | 오 | 1 | loaf | 12-09 낮 오른쪽 [v1](day/loaf/close_eyes/videos/loaf_close_eyes_right_v1.mp4) 확정(2초 생성, 조는 듯 눈 감았다 뜸, 0.8배 재생), [프롬프트](day/loaf/close_eyes/prompts/loaf-close-eyes-right-keyframe-flash-prompt.md) |
 | loaf | 꼬리 흔들기 (가장 나중) | 오 | 1 | loaf | 없음 |
-| sleep | 일어서기 | 오 | 1 | stand | 없음 |
+| sleep | 일어서기 | 오, 왼 | 2 | stand | 낮 오른쪽 몸 말기 [v1](day/sleep/to_stand/videos/sleep_curl_to_stand_right_v1.mp4) 확정(12-10): 같은 영상의 46~96을 자름, 0.8배 재생. 낮 왼쪽 길게 뻗기 [v1](day/sleep/to_stand/videos/sleep_stretch_to_stand_left_v1.mp4) 확정(12-10): 왼쪽 4초 영상의 50~96, 0.9배 재생 |
 | sleep | 눈 감기 | 오 | 1 | sleep | 없음 |
 | sleep | 꼬리 흔들기 (가장 나중) | 오 | 1 | sleep | 없음 |
-| sit_watch | 일어서기 | 오 | 1 | stand | 없음 |
-| sit_watch | 그루밍 | 오 | 1 | sit_watch | 옛 `calico_cat_groom.png` 정지 그림만 |
+| sit_watch | 일어서기 | 오 | 1 | stand | 낮 오른쪽 [v1](day/sit_watch/to_stand/videos/sit_watch_to_stand_right_v1.mp4) 확정(12-10): 같은 영상의 50~96을 자름 |
+| sit_watch | 그루밍 | 오 | 1 | sit_watch | 옛 `calico_cat_groom.png` 정지 그림만. 12-10 낮 오른쪽 [v1](day/sit_watch/groom/videos/sit_watch_groom_right_v1.mp4) 확정(2초 생성, 앞발 핥고 볼 닦기, 0.6배 재생), [프롬프트](day/sit_watch/groom/prompts/sit-watch-groom-right-keyframe-flash-prompt.md) |
 | sit_watch | 꼬리 흔들기 (가장 나중) | 오 | 1 | sit_watch | 없음 |
 | peek | 눈 깜빡이기 | 왼, 오 | 2 | peek | 없음 |
 | (빈 화면) | peek 하며 나오기 | 왼, 오 | 2 | peek | 없음 |
